@@ -1,0 +1,99 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { AudioLines, Camera, CameraOff, Mic, MicOff, MonitorUp, PhoneOff } from 'lucide-react';
+import { useVoice } from '@/components/voice/voice-provider';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+
+export function VoiceDock() {
+  const voice = useVoice();
+  const pathname = usePathname();
+  if (!voice.activeRoom) return null;
+
+  const onOwnRoomPage = pathname === `/h/${voice.activeRoom.hubId}/voice/${voice.activeRoom.roomId}`;
+
+  return (
+    <div
+      role="region"
+      aria-label="Active voice call"
+      className={cn(
+        'fixed inset-x-3 bottom-3 z-40 mx-auto flex max-w-xl flex-wrap items-center gap-2 rounded-md border border-line/50 bg-sidebar px-3 py-2 shadow-overlay sm:left-auto sm:right-4 sm:mx-0',
+        onOwnRoomPage && 'sm:hidden',
+      )}
+    >
+      <span
+        className={cn(
+          'size-2.5 rounded-full',
+          voice.status === 'connected' ? 'bg-success' : 'bg-warning',
+        )}
+        aria-hidden="true"
+      />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-meta font-medium">{voice.activeRoom.name}</p>
+        <p className="truncate text-caption text-muted">
+          {voice.status === 'connected'
+            ? `${voice.participants.length} connected`
+            : voice.status === 'connecting'
+              ? 'Connecting…'
+              : voice.status === 'unconfigured'
+                ? 'Media not configured'
+                : 'Not connected'}
+        </p>
+      </div>
+
+      <div className="flex items-center gap-1">
+        <Button
+          variant={voice.microphone ? 'secondary' : 'quiet'}
+          size="icon"
+          onClick={() => void voice.toggleMicrophone()}
+          disabled={!voice.grants?.microphone || voice.status !== 'connected'}
+          aria-label={voice.microphone ? 'Mute microphone' : 'Unmute microphone'}
+          title={voice.grants?.microphone ? undefined : 'Your role cannot speak in this room.'}
+        >
+          {voice.microphone ? <Mic className="size-4" /> : <MicOff className="size-4" />}
+        </Button>
+        <Button
+          variant={voice.camera ? 'secondary' : 'quiet'}
+          size="icon"
+          onClick={() => void voice.toggleCamera()}
+          disabled={!voice.grants?.camera || voice.status !== 'connected'}
+          aria-label={voice.camera ? 'Turn camera off' : 'Turn camera on'}
+          title={voice.grants?.camera ? undefined : 'Your role cannot publish video here.'}
+        >
+          {voice.camera ? <Camera className="size-4" /> : <CameraOff className="size-4" />}
+        </Button>
+        <Button
+          variant={voice.screen ? 'secondary' : 'quiet'}
+          size="icon"
+          onClick={() => void voice.toggleScreen()}
+          disabled={!voice.grants?.screen || voice.status !== 'connected'}
+          aria-label={voice.screen ? 'Stop screen share' : 'Share your screen'}
+          title={voice.grants?.screen ? undefined : 'Your role cannot share a screen here.'}
+        >
+          <MonitorUp className="size-4" />
+        </Button>
+        {!onOwnRoomPage ? (
+          <Link
+            href={`/h/${voice.activeRoom.hubId}/voice/${voice.activeRoom.roomId}`}
+            className="grid size-10 place-items-center rounded-sm text-ink-secondary hover:bg-hover hover:text-ink"
+            aria-label="Open voice room"
+            title="Open voice room"
+          >
+            <AudioLines className="size-4" aria-hidden="true" />
+          </Link>
+        ) : null}
+        <Button
+          variant="destructive"
+          size="icon"
+          onClick={() => void voice.leave()}
+          aria-label="Leave voice call"
+          title="Leave call"
+        >
+          <PhoneOff className="size-4" />
+        </Button>
+      </div>
+    </div>
+  );
+}

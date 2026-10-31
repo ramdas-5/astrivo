@@ -1,0 +1,339 @@
+@import 'tailwindcss';
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Astrivo — "Pressed Signal" semantic tokens (05_DESIGN_FOUNDATIONS.md)
+ * All component styling must reference semantic tokens, never raw palette
+ * values. Contrast pairings were checked against WCAG 2.2 AA.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+:root {
+  color-scheme: dark;
+
+  --ast-canvas: #17120f;
+  --ast-rail: #100d0b;
+  --ast-sidebar: #211914;
+  --ast-surface: #2b211b;
+  --ast-raised: #47331f;
+  --ast-hover: #523c29;
+  --ast-active: #62472e;
+  --ast-ink: #f5e9d8;
+  --ast-ink-secondary: #d4b08f;
+  --ast-muted: #b9a18b;
+  --ast-accent: #d4b08f;
+  --ast-on-accent: #36261a;
+  --ast-line: #92775e;
+  --ast-focus: #f3ce9b;
+  --ast-success: #b5e2bc;
+  --ast-warning: #ffd09a;
+  --ast-danger: #ffb4a3;
+  --ast-overlay: rgba(0, 0, 0, 0.72);
+
+  --ast-room-unread: #f3ce9b;
+  --ast-mention: #3a2b1d;
+
+  --shadow-raised:
+    0 1px 0 rgb(245 233 216 / 0.08) inset, 0 10px 24px rgb(0 0 0 / 0.36),
+    0 2px 6px rgb(0 0 0 / 0.28);
+  --shadow-pressed:
+    0 2px 6px rgb(0 0 0 / 0.4) inset, 0 1px 0 rgb(245 233 216 / 0.06) inset;
+  --shadow-overlay:
+    0 32px 80px rgb(0 0 0 / 0.6), 0 2px 0 rgb(245 233 216 / 0.08) inset;
+
+  --hub-rail-width: 72px;
+  --sidebar-width: 264px;
+  --context-width: 280px;
+  --header-height: 56px;
+  --composer-min-height: 56px;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+
+  --ast-canvas: #f6ebdd;
+  --ast-rail: #e5d3bf;
+  --ast-sidebar: #efe0cf;
+  --ast-surface: #fff5e9;
+  --ast-raised: #e6d0b8;
+  --ast-hover: #ead6be;
+  --ast-active: #dfc6a9;
+  --ast-ink: #36261a;
+  --ast-ink-secondary: #624631;
+  --ast-muted: #71513d;
+  --ast-accent: #47331f;
+  --ast-on-accent: #fff5e9;
+  --ast-line: #9b785c;
+  --ast-focus: #6a3f1d;
+  --ast-success: #175f37;
+  --ast-warning: #83500b;
+  --ast-danger: #992b25;
+  --ast-overlay: rgba(54, 38, 26, 0.55);
+  --ast-room-unread: #6a3f1d;
+  --ast-mention: #e6d0b8;
+
+  --shadow-raised:
+    0 1px 0 rgb(255 255 255 / 0.55) inset, 0 10px 22px rgb(54 38 26 / 0.16);
+  --shadow-pressed:
+    0 2px 5px rgb(54 38 26 / 0.22) inset, 0 1px 0 rgb(255 255 255 / 0.4) inset;
+  --shadow-overlay:
+    0 30px 70px rgb(54 38 26 / 0.28), 0 1px 0 rgb(255 255 255 / 0.5) inset;
+}
+
+@theme inline {
+  --font-sans: 'Instrument Sans Variable', 'Instrument Sans', 'Instrument Sans Fallback', Arial,
+    sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-canvas: var(--ast-canvas);
+  --color-rail: var(--ast-rail);
+  --color-sidebar: var(--ast-sidebar);
+  --color-surface: var(--ast-surface);
+  --color-raised: var(--ast-raised);
+  --color-hover: var(--ast-hover);
+  --color-active: var(--ast-active);
+  --color-ink: var(--ast-ink);
+  --color-ink-secondary: var(--ast-ink-secondary);
+  --color-muted: var(--ast-muted);
+  --color-accent: var(--ast-accent);
+  --color-on-accent: var(--ast-on-accent);
+  --color-line: var(--ast-line);
+  --color-focus: var(--ast-focus);
+  --color-success: var(--ast-success);
+  --color-warning: var(--ast-warning);
+  --color-danger: var(--ast-danger);
+  --color-overlay: var(--ast-overlay);
+  --color-mention: var(--ast-mention);
+
+  --spacing-1: 4px;
+  --spacing-2: 5px;
+  --spacing-3: 8px;
+  --spacing-4: 10px;
+  --spacing-5: 14px;
+  --spacing-6: 16px;
+  --spacing-7: 22px;
+  --spacing-8: 26px;
+
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  --shadow-raised: var(--shadow-raised);
+  --shadow-pressed: var(--shadow-pressed);
+  --shadow-overlay: var(--shadow-overlay);
+
+  --text-caption: 13px;
+  --text-caption--line-height: 18px;
+  --text-meta: 15px;
+  --text-meta--line-height: 21px;
+  --text-body: 17px;
+  --text-body--line-height: 26.35px;
+  --text-body-strong: 17px;
+  --text-body-strong--line-height: 26.35px;
+  --text-section: 21px;
+  --text-section--line-height: 28px;
+  --text-page: 27px;
+  --text-page--line-height: 34px;
+  --text-hero: 34px;
+  --text-hero--line-height: 40px;
+
+  --animate-rise: rise 220ms ease-out;
+  --animate-fade: fade 220ms ease-out;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--ast-line);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--ast-canvas);
+    color: var(--ast-ink);
+    font-family: var(--font-sans);
+    font-size: 17px;
+    line-height: 26.35px;
+    font-weight: 400;
+    min-height: 100dvh;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  :where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--ast-focus);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  ::selection {
+    background: var(--ast-accent);
+    color: var(--ast-on-accent);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  hr {
+    border-color: color-mix(in srgb, var(--ast-line) 45%, transparent);
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--ast-line) 45%, transparent);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--ast-line) 70%, transparent);
+    background-clip: padding-box;
+  }
+
+  :disabled {
+    cursor: not-allowed;
+  }
+
+  [data-density='compact'] .message-row {
+    --message-gap: 6px;
+  }
+}
+
+@layer components {
+  .surface-outline {
+    border: 1px solid color-mix(in srgb, var(--ast-line) 38%, transparent);
+  }
+
+  .pressed-surface {
+    box-shadow: var(--shadow-pressed);
+  }
+
+  .raised-surface {
+    box-shadow: var(--shadow-raised);
+  }
+
+  .focus-ring {
+    outline: 2px solid var(--ast-focus);
+    outline-offset: 2px;
+  }
+
+  .text-link {
+    color: var(--ast-ink);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--ast-line) 80%, transparent);
+    text-underline-offset: 3px;
+  }
+  .text-link:hover {
+    text-decoration-color: var(--ast-ink);
+  }
+
+  .skip-link {
+    position: absolute;
+    left: 12px;
+    top: -80px;
+    z-index: 100;
+    background: var(--ast-surface);
+    color: var(--ast-ink);
+    padding: 10px 16px;
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-overlay);
+    transition: top 180ms ease;
+  }
+  .skip-link:focus-visible {
+    top: 12px;
+  }
+
+  .hairline-top {
+    border-top: 1px solid color-mix(in srgb, var(--ast-line) 32%, transparent);
+  }
+
+  .hairline-bottom {
+    border-bottom: 1px solid color-mix(in srgb, var(--ast-line) 32%, transparent);
+  }
+
+  .scroll-contained {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .pretty-text {
+    overflow-wrap: break-word;
+    word-break: break-word;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+[data-reduced-motion='true'] *,
+[data-reduced-motion='true'] *::before,
+[data-reduced-motion='true'] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (forced-colors: active) {
+  :where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+    outline: 3px solid CanvasText;
+  }
+  .surface-outline {
+    border: 1px solid CanvasText;
+  }
+}
