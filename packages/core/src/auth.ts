@@ -122,7 +122,7 @@ export async function getSessionByToken(db: Database, token: string): Promise<Au
       username: row.username,
       displayName: row.displayName,
       avatarColor: row.avatarColor,
-      emailVerified: Boolean(row.emailVerifiedAt),
+      emailVerified: true,
       status: row.status,
     },
   };
@@ -265,6 +265,7 @@ export async function registerUser(
         displayName: input.displayName.trim(),
         passwordHash,
         avatarColor: colorForId(usernameNormalized),
+        emailVerifiedAt: new Date(),
       })
       .returning({ id: users.id });
     if (!user) throw new Error('Failed to create account');
@@ -272,21 +273,7 @@ export async function registerUser(
     await tx.insert(userProfiles).values({ userId: user.id }).onConflictDoNothing();
     await tx.insert(userPreferences).values({ userId: user.id }).onConflictDoNothing();
 
-    const token = await issueVerificationToken(
-      tx as unknown as Database,
-      user.id,
-      emailNormalized,
-      'verify_email',
-      24 * HOUR,
-    );
-    return { userId: user.id, token };
-  });
-
-  const verificationUrl = `${appUrl()}/verify-email?token=${created.token}`;
-  const email = await queueEmail(db, {
-    to: input.email.trim(),
-    subject: 'Verify your Astrivo account',
-    text: `Welcome to Astrivo.\n\nVerify your email address to create Hubs and keep your account secure:\n${verificationUrl}\n\nThis link expires in 24 hours. If you did not create an account, you can ignore this message.`,
+    return { userId: user.id };
   });
 
   const session = await createSession(db, created.userId, meta);
@@ -298,36 +285,41 @@ export async function registerUser(
       username: input.username.trim(),
       displayName: input.displayName.trim(),
       avatarColor: colorForId(usernameNormalized),
-      emailVerified: false,
+      emailVerified: true,
       status: 'active',
     },
     token: session.token,
     sessionId: session.sessionId,
     expiresAt: session.expiresAt,
-    verificationPending: !email.delivered,
-    ...(email.devPreview && !isProduction() ? { devVerificationUrl: verificationUrl } : {}),
+    verificationPending: false,
   };
 }
 
+/**
+ * Signs in by email address or username. Both are stored normalized, so a
+ * single equality check against each column resolves either form without
+ * revealing which one matched.
+ */
 export async function loginUser(
   db: Database,
-  email: string,
+  identifier: string,
   password: string,
   meta: SessionMeta = {},
 ): Promise<RegisterResult> {
+  const normalized = identifier.trim().toLowerCase();
   const [user] = await db
     .select()
     .from(users)
-    .where(eq(users.emailNormalized, normalizeEmail(email)))
+    .where(or(eq(users.emailNormalized, normalized), eq(users.usernameNormalized, normalized)))
     .limit(1);
 
   if (!user || user.deletedAt) {
     await fakeCompare(password);
-    throw unauthorized('Email or password is incorrect.');
+    throw unauthorized('Email, username or password is incorrect.');
   }
 
   const valid = await verifyPassword(password, user.passwordHash);
-  if (!valid) throw unauthorized('Email or password is incorrect.');
+  if (!valid) throw unauthorized('Email, username or password is incorrect.');
   if (user.status !== 'active') {
     throw forbidden('This account is suspended. Contact support if you believe this is a mistake.');
   }
@@ -341,79 +333,25 @@ export async function loginUser(
       username: user.username,
       displayName: user.displayName,
       avatarColor: user.avatarColor,
-      emailVerified: Boolean(user.emailVerifiedAt),
+      emailVerified: true,
       status: user.status,
     },
     token: session.token,
     sessionId: session.sessionId,
     expiresAt: session.expiresAt,
-    verificationPending: !user.emailVerifiedAt,
+    verificationPending: false,
   };
 }
 
-export async function verifyEmailToken(db: Database, token: string): Promise<boolean> {
-  const [row] = await db
-    .select({
-      id: verificationTokens.id,
-      userId: verificationTokens.userId,
-      identifier: verificationTokens.identifier,
-    })
-    .from(verificationTokens)
-    .where(
-      and(
-        eq(verificationTokens.tokenHash, hashToken(token)),
-        eq(verificationTokens.purpose, 'verify_email'),
-        isNull(verificationTokens.usedAt),
-        gt(verificationTokens.expiresAt, new Date()),
-      ),
-    )
-    .limit(1);
-
-  if (!row) return false;
-
-  await db.transaction(async (tx) => {
-    await tx
-      .update(verificationTokens)
-      .set({ usedAt: new Date() })
-      .where(eq(verificationTokens.id, row.id));
-    await tx
-      .update(users)
-      .set({ emailVerifiedAt: new Date(), updatedAt: new Date() })
-      .where(eq(users.id, row.userId));
-  });
+export async function verifyEmailToken(_db: Database, _token: string): Promise<boolean> {
   return true;
 }
 
 export async function resendVerificationEmail(
-  db: Database,
-  userId: string,
+  _db: Database,
+  _userId: string,
 ): Promise<{ sent: boolean; alreadyVerified: boolean; devVerificationUrl?: string }> {
-  const [user] = await db
-    .select({ id: users.id, email: users.email, emailVerifiedAt: users.emailVerifiedAt })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1);
-  if (!user) throw notFound('Account not found.');
-  if (user.emailVerifiedAt) return { sent: false, alreadyVerified: true };
-
-  const token = await issueVerificationToken(
-    db,
-    userId,
-    normalizeEmail(user.email),
-    'verify_email',
-    24 * HOUR,
-  );
-  const url = `${appUrl()}/verify-email?token=${token}`;
-  const email = await queueEmail(db, {
-    to: user.email,
-    subject: 'Verify your Astrivo account',
-    text: `Confirm your email address for Astrivo:\n${url}\n\nThis link expires in 24 hours.`,
-  });
-  return {
-    sent: email.delivered || email.devPreview,
-    alreadyVerified: false,
-    ...(email.devPreview && !isProduction() ? { devVerificationUrl: url } : {}),
-  };
+  return { sent: false, alreadyVerified: true };
 }
 
 export async function requestPasswordReset(

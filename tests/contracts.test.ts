@@ -10,6 +10,8 @@ import {
   createReportSchema,
   reactionSchema,
   clientNonceSchema,
+  loginIdentifierSchema,
+  loginSchema,
 } from '@astrivo/contracts';
 
 describe('Contracts & Schema Validation', () => {
@@ -45,6 +47,28 @@ describe('Contracts & Schema Validation', () => {
       expect(passwordSchema.safeParse('short').success).toBe(false);
       expect(passwordSchema.safeParse('123456789').success).toBe(false);
       expect(passwordSchema.safeParse('correct-horse-battery-staple').success).toBe(true);
+    });
+  });
+
+  describe('loginSchema', () => {
+    it('accepts an email address or a username as the login identifier', () => {
+      expect(loginIdentifierSchema.safeParse('alex@demo.astrivo.invalid').success).toBe(true);
+      expect(loginIdentifierSchema.safeParse('alex-demo').success).toBe(true);
+      expect(loginIdentifierSchema.safeParse('  Alex_Demo  ').success).toBe(true);
+    });
+
+    it('rejects values that are neither a valid email nor a valid username', () => {
+      expect(loginIdentifierSchema.safeParse('ab').success).toBe(false);
+      expect(loginIdentifierSchema.safeParse('invalid name').success).toBe(false);
+      expect(loginIdentifierSchema.safeParse('broken@').success).toBe(false);
+      expect(loginIdentifierSchema.safeParse('@broken').success).toBe(false);
+    });
+
+    it('still requires a password', () => {
+      expect(loginSchema.safeParse({ email: 'alex-demo', password: '' }).success).toBe(false);
+      expect(loginSchema.safeParse({ email: 'alex-demo', password: 'secret-pass' }).success).toBe(
+        true,
+      );
     });
   });
 

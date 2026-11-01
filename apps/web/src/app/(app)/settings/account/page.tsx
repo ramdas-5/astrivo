@@ -31,14 +31,7 @@ export default async function SettingsAccountPage() {
 
         <div className="flex flex-col justify-between gap-1 py-4 sm:flex-row sm:items-center">
           <div>
-            <div className="flex items-center gap-2">
-              <p className="text-meta font-medium text-ink">Email Address</p>
-              {me.emailVerified ? (
-                <Badge tone="success">Verified</Badge>
-              ) : (
-                <Badge tone="warning">Pending Verification</Badge>
-              )}
-            </div>
+            <p className="text-meta font-medium text-ink">Email Address</p>
             <p className="text-caption text-muted">Used for login and security recovery.</p>
           </div>
           <span className="text-meta text-ink-secondary">{me.email}</span>

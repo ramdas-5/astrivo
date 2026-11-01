@@ -79,81 +79,81 @@ export async function getHubAccess(
 
   if (!hub) return null;
 
-  const [membership] = await db
-    .select({ status: hubMembers.membershipStatus })
-    .from(hubMembers)
-    .where(and(eq(hubMembers.hubId, hubId), eq(hubMembers.userId, userId)))
-    .limit(1);
-
-  const [ban] = await db
-    .select({ id: hubBans.id })
-    .from(hubBans)
-    .where(
-      and(
-        eq(hubBans.hubId, hubId),
-        eq(hubBans.userId, userId),
-        or(isNull(hubBans.expiresAt), gt(hubBans.expiresAt, new Date())),
+  // These three lookups are independent of each other; issue them together so
+  // a Hub page pays one round trip here instead of three.
+  const [[membership], [ban], roleRows] = await Promise.all([
+    db
+      .select({ status: hubMembers.membershipStatus })
+      .from(hubMembers)
+      .where(and(eq(hubMembers.hubId, hubId), eq(hubMembers.userId, userId)))
+      .limit(1),
+    db
+      .select({ id: hubBans.id })
+      .from(hubBans)
+      .where(
+        and(
+          eq(hubBans.hubId, hubId),
+          eq(hubBans.userId, userId),
+          or(isNull(hubBans.expiresAt), gt(hubBans.expiresAt, new Date())),
+        ),
+      )
+      .limit(1),
+    db
+      .select({
+        id: hubRoles.id,
+        key: hubRoles.key,
+        name: hubRoles.name,
+        priority: hubRoles.priority,
+        color: hubRoles.color,
+      })
+      .from(memberRoles)
+      .innerJoin(hubRoles, eq(memberRoles.roleId, hubRoles.id))
+      .where(
+        and(
+          eq(memberRoles.hubId, hubId),
+          eq(memberRoles.userId, userId),
+          eq(hubRoles.hubId, hubId),
+        ),
       ),
-    )
-    .limit(1);
+  ]);
 
   const membershipStatus = normalizeStatus(membership?.status);
   const isMember = membershipStatus === 'active';
   const isOwner = hub.ownerId === userId;
   const isBanned = Boolean(ban) || membershipStatus === 'banned';
 
-  const roleRows = isMember
-    ? await db
-        .select({
-          id: hubRoles.id,
-          key: hubRoles.key,
-          name: hubRoles.name,
-          priority: hubRoles.priority,
-          color: hubRoles.color,
-        })
-        .from(memberRoles)
-        .innerJoin(hubRoles, eq(memberRoles.roleId, hubRoles.id))
-        .where(
-          and(
-            eq(memberRoles.hubId, hubId),
-            eq(memberRoles.userId, userId),
-            eq(hubRoles.hubId, hubId),
-          ),
-        )
-    : [];
-
   const roleIds = roleRows.map((role) => role.id);
-  const grants: RoleGrant[] =
+  const [grantRows, [timeout]] = await Promise.all([
     roleIds.length > 0
-      ? (
-          await db
-            .select({
-              roleId: rolePermissions.roleId,
-              permission: rolePermissions.permissionKey,
-              effect: rolePermissions.effect,
-            })
-            .from(rolePermissions)
-            .where(inArray(rolePermissions.roleId, roleIds))
-        ).map((row) => ({
-          roleId: row.roleId,
-          rolePriority: roleRows.find((role) => role.id === row.roleId)?.priority ?? 0,
-          permission: row.permission,
-          effect: row.effect,
-        }))
-      : [];
+      ? db
+          .select({
+            roleId: rolePermissions.roleId,
+            permission: rolePermissions.permissionKey,
+            effect: rolePermissions.effect,
+          })
+          .from(rolePermissions)
+          .where(inArray(rolePermissions.roleId, roleIds))
+      : Promise.resolve([] as { roleId: string; permission: string; effect: string }[]),
+    db
+      .select({ until: hubTimeouts.until })
+      .from(hubTimeouts)
+      .where(
+        and(
+          eq(hubTimeouts.hubId, hubId),
+          eq(hubTimeouts.userId, userId),
+          gt(hubTimeouts.until, new Date()),
+        ),
+      )
+      .orderBy(hubTimeouts.until)
+      .limit(1),
+  ]);
 
-  const [timeout] = await db
-    .select({ until: hubTimeouts.until })
-    .from(hubTimeouts)
-    .where(
-      and(
-        eq(hubTimeouts.hubId, hubId),
-        eq(hubTimeouts.userId, userId),
-        gt(hubTimeouts.until, new Date()),
-      ),
-    )
-    .orderBy(hubTimeouts.until)
-    .limit(1);
+  const grants: RoleGrant[] = grantRows.map((row) => ({
+    roleId: row.roleId,
+    rolePriority: roleRows.find((role) => role.id === row.roleId)?.priority ?? 0,
+    permission: row.permission as RoleGrant['permission'],
+    effect: row.effect as RoleGrant['effect'],
+  }));
 
   const maxPriority = isOwner
     ? 100
@@ -219,36 +219,82 @@ export async function getRoomAccess(
   roomId: string,
   userId: string,
 ): Promise<RoomAccess | null> {
-  const [room] = await db
-    .select({
-      id: rooms.id,
-      hubId: rooms.hubId,
-      categoryId: rooms.categoryId,
-      kind: rooms.kind,
-      name: rooms.name,
-      topic: rooms.topic,
-      sortIndex: rooms.sortIndex,
-      slowModeSeconds: rooms.slowModeSeconds,
-      archivedAt: rooms.archivedAt,
-    })
-    .from(rooms)
-    .where(eq(rooms.id, roomId))
-    .limit(1);
+  const [roomRows, overrideRows] = await Promise.all([
+    db
+      .select({
+        id: rooms.id,
+        hubId: rooms.hubId,
+        categoryId: rooms.categoryId,
+        kind: rooms.kind,
+        name: rooms.name,
+        topic: rooms.topic,
+        sortIndex: rooms.sortIndex,
+        slowModeSeconds: rooms.slowModeSeconds,
+        archivedAt: rooms.archivedAt,
+      })
+      .from(rooms)
+      .where(eq(rooms.id, roomId))
+      .limit(1),
+    db
+      .select({
+        subjectType: roomPermissionOverrides.subjectType,
+        subjectId: roomPermissionOverrides.subjectId,
+        permission: roomPermissionOverrides.permissionKey,
+        effect: roomPermissionOverrides.effect,
+      })
+      .from(roomPermissionOverrides)
+      .where(eq(roomPermissionOverrides.roomId, roomId)),
+  ]);
 
+  const [room] = roomRows;
   if (!room) return null;
 
   const hub = await getHubAccess(db, room.hubId, userId);
   if (!hub) return null;
 
-  const overrideRows = await db
-    .select({
-      subjectType: roomPermissionOverrides.subjectType,
-      subjectId: roomPermissionOverrides.subjectId,
-      permission: roomPermissionOverrides.permissionKey,
-      effect: roomPermissionOverrides.effect,
-    })
-    .from(roomPermissionOverrides)
-    .where(eq(roomPermissionOverrides.roomId, roomId));
+  return { room, hub, overrides: overrideRows };
+}
+
+/**
+ * Builds room access from a Hub access record the caller already resolved.
+ * Pages whose Hub layout has loaded access reuse it instead of re-querying the
+ * Hub, membership, roles and bans a second time for the same request.
+ */
+export async function getRoomAccessWithHub(
+  db: Database,
+  roomId: string,
+  hubId: string,
+  hub: HubAccess,
+): Promise<RoomAccess | null> {
+  const [roomRows, overrideRows] = await Promise.all([
+    db
+      .select({
+        id: rooms.id,
+        hubId: rooms.hubId,
+        categoryId: rooms.categoryId,
+        kind: rooms.kind,
+        name: rooms.name,
+        topic: rooms.topic,
+        sortIndex: rooms.sortIndex,
+        slowModeSeconds: rooms.slowModeSeconds,
+        archivedAt: rooms.archivedAt,
+      })
+      .from(rooms)
+      .where(and(eq(rooms.id, roomId), eq(rooms.hubId, hubId)))
+      .limit(1),
+    db
+      .select({
+        subjectType: roomPermissionOverrides.subjectType,
+        subjectId: roomPermissionOverrides.subjectId,
+        permission: roomPermissionOverrides.permissionKey,
+        effect: roomPermissionOverrides.effect,
+      })
+      .from(roomPermissionOverrides)
+      .where(eq(roomPermissionOverrides.roomId, roomId)),
+  ]);
+
+  const [room] = roomRows;
+  if (!room) return null;
 
   return { room, hub, overrides: overrideRows };
 }

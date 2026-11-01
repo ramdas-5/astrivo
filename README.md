@@ -208,15 +208,15 @@ The seed script (`pnpm db:seed`) creates three pre-configured Hubs and five test
 3. **Night Shift**: Casual community lounge for evening chats and video meetups.
 
 ### Test Accounts
-All seeded accounts use the password: `Password123!`
+All seeded accounts use the password: `AstrivoDemo!2026`
 
-| Username | Role | Primary Hubs |
-| :--- | :--- | :--- |
-| `alex-demo` | Hub Owner & Administrator | Study Circle (Owner), Code Forge |
-| `mira-demo` | Community Moderator | Study Circle (Moderator), Night Shift |
-| `devon-demo` | Active Member | Code Forge, Study Circle |
-| `sam-demo` | Active Member | Night Shift, Code Forge |
-| `moderator-demo` | Safety Oversight Staff | Global Moderator |
+| Email | Username | Display Name | Role & Hubs |
+| :--- | :--- | :--- | :--- |
+| `alex@demo.astrivo.invalid` | `alex-demo` | Alex Rivera | Study Circle (Owner), Code Forge (Member) |
+| `mira@demo.astrivo.invalid` | `mira-demo` | Mira Chen | Study Circle (Moderator), Night Shift (Member) |
+| `devon@demo.astrivo.invalid` | `devon-demo` | Devon Park | Code Forge (Owner), Study Circle (Member) |
+| `sam@demo.astrivo.invalid` | `sam-demo` | Sam Okafor | Night Shift (Owner), Code Forge (Member) |
+| `moderator@demo.astrivo.invalid` | `moderator-demo` | Rowan Vale | Global Moderator & Safety Staff |
 
 ---
 

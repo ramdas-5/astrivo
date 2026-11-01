@@ -2,12 +2,12 @@
 
 import { useEffect, useRef } from 'react';
 import { Mic, MicOff, MonitorUp } from 'lucide-react';
-import { Track, type Room } from 'livekit-client';
+import type { Room, Track } from 'livekit-client';
 import { useVoice, type VoiceParticipantInfo } from '@/components/voice/voice-provider';
 import { Avatar } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
 
-function findTrack(room: Room | null, identity: string, source: Track.Source): Track | null {
+function findTrack(room: Room | null, identity: string, source: string): Track | null {
   if (!room) return null;
   const participant =
     identity === room.localParticipant.identity
@@ -15,14 +15,14 @@ function findTrack(room: Room | null, identity: string, source: Track.Source): T
       : room.remoteParticipants.get(identity);
   if (!participant) return null;
   for (const publication of participant.trackPublications.values()) {
-    if (publication.source === source && publication.track) return publication.track;
+    if (String(publication.source) === source && publication.track) return publication.track;
   }
   return null;
 }
 
 export function ParticipantTile({ participant }: { participant: VoiceParticipantInfo }) {
   const voice = useVoice();
-  const cameraTrack = findTrack(voice.livekitRoom, participant.identity, Track.Source.Camera);
+  const cameraTrack = findTrack(voice.livekitRoom, participant.identity, 'camera');
   const hasVideo = participant.camera && cameraTrack;
 
   return (
@@ -66,7 +66,7 @@ export function ParticipantTile({ participant }: { participant: VoiceParticipant
 
 export function ScreenShareTile({ identity, name }: { identity: string; name: string }) {
   const voice = useVoice();
-  const track = findTrack(voice.livekitRoom, identity, Track.Source.ScreenShare);
+  const track = findTrack(voice.livekitRoom, identity, 'screen_share');
   if (!track) return null;
 
   return (

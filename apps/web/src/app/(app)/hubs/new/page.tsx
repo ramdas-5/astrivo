@@ -1,5 +1,3 @@
-import { getMe } from '@astrivo/core';
-import { getDb } from '@astrivo/database';
 import { requireSession } from '@/lib/session';
 import { CreateHubForm } from '@/components/hub/create-hub-form';
 
@@ -7,8 +5,7 @@ export const metadata = { title: 'Create a Hub' };
 export const dynamic = 'force-dynamic';
 
 export default async function NewHubPage() {
-  const session = await requireSession('/hubs/new');
-  const me = await getMe(getDb(), session.user.id);
+  await requireSession('/hubs/new');
 
   return (
     <div className="scroll-contained flex-1">
@@ -18,7 +15,7 @@ export default async function NewHubPage() {
           Name it, decide who can find it, and you are in. You can change these settings later.
         </p>
         <div className="mt-6 rounded-md border border-line/35 bg-surface p-5">
-          <CreateHubForm emailVerified={me.emailVerified} />
+          <CreateHubForm />
         </div>
       </div>
     </div>

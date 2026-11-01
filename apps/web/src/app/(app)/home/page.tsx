@@ -11,16 +11,9 @@ import {
   UserRound,
   UsersRound,
 } from 'lucide-react';
-import {
-  countUnseenNotifications,
-  featureFlags,
-  getMe,
-  listConversations,
-  listHubs,
-  listNotifications,
-} from '@astrivo/core';
+import { listNotifications } from '@astrivo/core';
 import { getDb } from '@astrivo/database';
-import { requireSession } from '@/lib/session';
+import { loadAppShell } from '@/lib/server-data';
 import { Badge } from '@/components/ui/badge';
 import { buttonClass } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -29,16 +22,10 @@ import { formatRelative } from '@/lib/utils';
 export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
-  const session = await requireSession('/home');
-  const db = getDb();
-  const flags = featureFlags();
-  const [me, hubs, conversations, unseen, notifications] = await Promise.all([
-    getMe(db, session.user.id),
-    listHubs(db, session.user.id),
-    flags.dm ? listConversations(db, session.user.id) : Promise.resolve([]),
-    countUnseenNotifications(db, session.user.id),
-    listNotifications(db, session.user.id, 6),
-  ]);
+  // The (app) layout already loaded this exact chrome for the request; the
+  // cached loader means the page adds only its own notifications query.
+  const { me, hubs, conversations, unseen, flags, session } = await loadAppShell();
+  const notifications = await listNotifications(getDb(), session.user.id, 6);
 
   return (
     <div className="scroll-contained flex-1">
@@ -187,12 +174,6 @@ export default async function HomePage() {
               Account readiness
             </h2>
             <ul className="mt-3 flex flex-col gap-2 text-meta">
-              <ReadinessRow
-                done={me.emailVerified}
-                label="Email verified"
-                href={me.emailVerified ? undefined : '/settings/account'}
-                action="Verify"
-              />
               <ReadinessRow done={hubs.length > 0} label="Belongs to a Hub" href="/hubs/new" action="Create" />
               <ReadinessRow
                 done={conversations.length > 0 || !flags.dm}

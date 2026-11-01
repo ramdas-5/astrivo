@@ -55,8 +55,27 @@ export const registerSchema = z.object({
   password: passwordSchema,
 });
 
+/** Sign-in accepts either the account email or the username. */
+export const loginIdentifierSchema = z
+  .string()
+  .trim()
+  .min(3, 'Enter your email or username.')
+  .max(254, 'That login is too long.')
+  .superRefine((value, ctx) => {
+    const valid = value.includes('@')
+      ? emailSchema.safeParse(value).success
+      : usernameSchema.safeParse(value).success;
+    if (!valid) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Enter a valid email address or username.',
+      });
+    }
+  });
+
 export const loginSchema = z.object({
-  email: emailSchema,
+  /** Email or username. The field keeps its original name for API compatibility. */
+  email: loginIdentifierSchema,
   password: z.string().min(1, 'Enter your password.').max(200),
 });
 
@@ -471,6 +490,7 @@ export const ERROR_CODES = [
   'RATE_LIMITED',
   'MEDIA_NOT_CONFIGURED',
   'EMAIL_NOT_CONFIGURED',
+  'SERVICE_UNAVAILABLE',
   'INTERNAL',
 ] as const;
 

@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export const POST = defineRoute(async (request, { ip }) => {
   enforceRateLimit(`login:${ip}`, 10, 5 * 60_000);
   const input = await readJson(request, loginSchema);
-  enforceRateLimit(`login:email:${input.email.toLowerCase()}`, 8, 15 * 60_000);
+  enforceRateLimit(`login:account:${input.email.toLowerCase()}`, 8, 15 * 60_000);
 
   const result = await loginUser(db(), input.email, input.password, {
     userAgent: request.headers.get('user-agent'),

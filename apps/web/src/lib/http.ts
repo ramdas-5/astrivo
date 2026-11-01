@@ -67,6 +67,40 @@ function failure(
   );
 }
 
+/**
+ * Connection-level failures mean the database is unreachable, which is an
+ * operational outage rather than a bug. Reporting it as such beats the
+ * generic "something went wrong" message that hides the real cause.
+ */
+function isDatabaseUnavailable(error: unknown): boolean {
+  // Drizzle wraps driver failures in DrizzleQueryError, so inspect the cause
+  // chain rather than only the top-level error.
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current; depth += 1) {
+    const code = (current as { code?: string }).code;
+    if (
+      code === 'ECONNREFUSED' ||
+      code === 'ENOTFOUND' ||
+      code === 'ETIMEDOUT' ||
+      code === 'ECONNRESET' ||
+      code === '57P01' ||
+      code === '57P03'
+    ) {
+      return true;
+    }
+    const message = current instanceof Error ? current.message : '';
+    if (
+      /connection (terminated|refused|timeout)|terminating connection|database system is (starting up|shutting down)/i.test(
+        message,
+      )
+    ) {
+      return true;
+    }
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
 function zodDetails(error: ZodError): Record<string, string[]> {
   const details: Record<string, string[]> = {};
   for (const issue of error.issues) {
@@ -104,6 +138,21 @@ export function defineRoute<P extends Record<string, string> = Record<string, ne
           'Check the highlighted fields and try again.',
           400,
           zodDetails(error),
+          requestId,
+        );
+      }
+      if (isDatabaseUnavailable(error)) {
+        logger.error('api.database_unavailable', {
+          requestId,
+          method: request.method,
+          path: request.nextUrl.pathname,
+          error: error instanceof Error ? error.message.slice(0, 300) : 'unknown',
+        });
+        return failure(
+          'SERVICE_UNAVAILABLE',
+          'Astrivo cannot reach its database right now. Start PostgreSQL and try again.',
+          503,
+          null,
           requestId,
         );
       }

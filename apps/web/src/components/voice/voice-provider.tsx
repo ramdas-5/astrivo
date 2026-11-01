@@ -10,12 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import {
-  Room,
-  RoomEvent,
-  Track,
-  type Participant,
-} from 'livekit-client';
+import type { Participant, Room } from 'livekit-client';
 import type { MediaGrantDto } from '@astrivo/contracts';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { useToast } from '@/components/ui/toast';
@@ -38,6 +33,17 @@ export interface VoiceParticipantInfo {
 }
 
 export type VoiceStatus = 'idle' | 'connecting' | 'connected' | 'error' | 'unconfigured';
+
+/**
+ * The LiveKit SDK is ~550 KB of WebRTC code, so it is imported on demand in
+ * `join` instead of shipping with every page. These match the SDK's own
+ * Track.Source / Track.Kind string values.
+ */
+const TRACK_SOURCE = {
+  microphone: 'microphone',
+  camera: 'camera',
+  screenShare: 'screen_share',
+} as const;
 
 interface VoiceApi {
   activeRoom: ActiveVoiceRoom | null;
@@ -70,9 +76,9 @@ export function useVoice(): VoiceApi {
   return context;
 }
 
-function publicationEnabled(participant: Participant, source: Track.Source): boolean {
+function publicationEnabled(participant: Participant, source: string): boolean {
   for (const publication of participant.trackPublications.values()) {
-    if (publication.source === source && publication.track) {
+    if (String(publication.source) === source && publication.track) {
       return !publication.isMuted;
     }
   }
@@ -88,9 +94,9 @@ function describeParticipant(
     identity: participant.identity,
     name: participant.name || 'Astrivo member',
     isLocal,
-    microphone: publicationEnabled(participant, Track.Source.Microphone),
-    camera: publicationEnabled(participant, Track.Source.Camera),
-    screen: publicationEnabled(participant, Track.Source.ScreenShare),
+    microphone: publicationEnabled(participant, TRACK_SOURCE.microphone),
+    camera: publicationEnabled(participant, TRACK_SOURCE.camera),
+    screen: publicationEnabled(participant, TRACK_SOURCE.screenShare),
     speaking: speaking.has(participant.identity),
   };
 }
@@ -137,7 +143,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     container.replaceChildren();
     for (const participant of room.remoteParticipants.values()) {
       for (const publication of participant.trackPublications.values()) {
-        if (publication.track && publication.track.kind === Track.Kind.Audio) {
+        if (publication.track && String(publication.track.kind) === 'audio') {
           const element = publication.track.attach();
           element.autoplay = true;
           container.appendChild(element);
@@ -213,7 +219,8 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
           }),
         });
 
-        const room = new Room({
+        const { Room, RoomEvent } = await import('livekit-client');
+        const room: Room = new Room({
           adaptiveStream: true,
           dynacast: true,
           videoCaptureDefaults: { resolution: { width: 1280, height: 720 } },

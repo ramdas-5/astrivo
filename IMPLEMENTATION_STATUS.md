@@ -62,7 +62,7 @@ Platform: **Astrivo — A Universe Where Chats and Voices Meet**
 ### 1.7 Complete Screen Implementation (60 Screens from `04_ROUTES_AND_SCREENS.md`)
 - **Public & Authentication (10 screens)**:
   - Landing (`/`), Features (`/features`), Pricing (`/pricing`), Status (`/status`), Help (`/help`).
-  - Sign-in (`/sign-in`), Sign-up (`/sign-up`), Email verification (`/verify-email`), Forgot password (`/forgot-password`), Reset password (`/reset-password`), Challenge / 2FA screen (`/auth/challenge`), Invite acceptance (`/invite/[code]`).
+  - Sign-in (`/sign-in`), Sign-up (`/sign-up`, instant verification & direct onboarding), Forgot password (`/forgot-password`), Reset password (`/reset-password`), Challenge / 2FA screen (`/auth/challenge`), Invite acceptance (`/invite/[code]`). Redirect `/verify-email` to `/home`.
 - **Account & Settings Suite (8 screens)**:
   - Settings layout with tactile navigation sidebar.
   - Profile settings (`/settings/profile`), Account credentials (`/settings/account`), Privacy & Active Sessions (`/settings/privacy`), Password change (`/settings/password`), Notification preferences (`/settings/notifications`), Accessibility (`/settings/accessibility`), Blocked users (`/settings/blocked`), Data export & deletion request (`/settings/data`).
@@ -130,7 +130,65 @@ Executed test files in `tests/`:
 
 ---
 
-## 4. Current Blockers & Unconfigured Services
+## 4. Performance Pass (2026-11-01)
+
+### 4.1 Per-request work deduplication
+- `readSession` is memoized with React `cache()` for server renders, so the `(app)` layout and the page it wraps share **one** session lookup instead of two database round trips per navigation. Route handlers keep the uncached path because `cache()` is not request-scoped outside a React render.
+- `loadAppShell` and `loadHubShell` are request-cached. Hub layout + Hub page + member directory and Hub layout + text/voice room pages no longer re-run Hub overview, role, ban and navigation queries for the same request.
+- `/home` now consumes the cached app shell instead of re-querying profile, Hubs, conversations and unread counts.
+- Text room, voice room and DM pages reuse the already-loaded Hub access and viewer profile (`getRoomAccessWithHub`, `listRoomMessages({ access })`), removing a second Hub/role/ban lookup and a duplicate `getMe` per view.
+
+### 4.2 Query batching in the authorization engine (`packages/core/src/access.ts`)
+- `getHubAccess` previously issued six sequential queries. Independent lookups (membership, bans, roles, timeouts, role grants) now run in two parallel batches, cutting round trips from six to four per access check. With a remote database this removes roughly a third of the Hub-access latency.
+- `getRoomAccess` issues the room and override queries in parallel before resolving Hub access.
+
+### 4.3 Client bundle: LiveKit loaded on demand
+- `livekit-client` (~1.4 MB unminified ESM) was imported statically by `VoiceProvider` inside the `(app)` layout, so every authenticated page shipped the WebRTC SDK even when nobody joined voice.
+- The SDK is now imported dynamically in `join()`, and `voice-tile` uses type-only imports plus the SDK's own string track sources. Verified in dev output: the SDK is isolated in its own 1.6 MB dev chunk (`17tr_livekit-client_dist_…`), and the provider chunk (276 KB) contains no SDK symbols. The SDK is fetched only when a member joins a voice room.
+
+### 4.4 Checks run for this pass
+| Command | Result |
+| :--- | :--- |
+| `pnpm typecheck` (all 6 packages) | **PASSED**, 0 errors |
+| `pnpm --filter @astrivo/web lint` | **PASSED**, 0 errors / 0 warnings |
+| `pnpm test` | **PASSED**, 5 files / 31 tests |
+| Dev chunk inspection | LiveKit split confirmed; provider chunk free of SDK code |
+| `curl` timings (public routes, warm dev server) | `/` 0.12 s, `/features` 0.10 s, `/home` (auth redirect) 0.05 s |
+
+### 4.5 Sign-in by username or email (2026-11-01)
+- `loginIdentifierSchema` accepts either an email address or a username; `loginSchema.email` now carries "identifier" semantics so existing clients keep working.
+- `loginUser` resolves the account with a single `OR` on `email_normalized` / `username_normalized`, preserving the uniform failure message ("Email, username or password is incorrect.") and the fake-hash timing guard.
+- Sign-in form labels the field "Email or username" with a hint, `autoComplete="username"` and spellcheck disabled; the API rate-limit bucket is now `login:account:<normalized>`.
+- Tests: `tests/contracts.test.ts` gained 3 login-schema cases (34 tests total, all passing).
+
+### 4.6 Signed-in timings (warm dev server, demo account `alex-demo`)
+| Route | Result |
+| :--- | :--- |
+| `POST /api/v1/auth/login` (username) | 200 |
+| `/home` | 200, 0.21 s |
+| `/hubs` | 200, 0.24 s |
+| `/messages` | 200, 0.48 s |
+| `/notifications` | 200, 0.44 s |
+| `/h/[hubId]` | 200, 0.19 s |
+| `/h/[hubId]/r/[roomId]` | 200, 0.24 s |
+| `/h/[hubId]/voice/[roomId]` | 200, 0.21 s |
+
+These are development-mode numbers from a cold route compile; they confirm the refactored access path renders, not a production benchmark.
+
+### 4.7 Database outage behaviour
+- `defineRoute` now recognises connection-level failures (including ones wrapped by Drizzle in `DrizzleQueryError`, by walking `error.cause`) and answers `503` with `SERVICE_UNAVAILABLE` and an actionable message instead of the generic `500`.
+- `readSession` logs `session.lookup_failed` when the database throws, so a redirect to sign-in is no longer indistinguishable from an expired session.
+
+### 4.8 Measurement limits
+- `pnpm build` was intentionally **not** run because it writes into `apps/web/.next` while the developer's dev server was live on port 3000. Type checking, linting, tests, the dev chunk graph and live HTTP checks covered the changed paths.
+
+## 5. Current Blockers & Unconfigured Services
 
 - **LiveKit Cloud Credentials**: `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` are not set in the local `.env.local` by the user.
   - *System handling*: In accordance with non-negotiable agent rule 5, voice/video connections are **not simulated or fabricated**. Instead, the application cleanly displays the honest "Media service unconfigured" status banner with clear administrative setup guidance.
+- **Local PostgreSQL must be running for any sign-in or app page**: `.env.local` points at `127.0.0.1:55432` and the project data directory is `.dev/pgdata`. It is currently started with:
+  ```bash
+  "C:/Program Files/PostgreSQL/18/bin/pg_ctl.exe" -D .dev/pgdata -l .dev/pg.log \
+    -o "-p 55432 -c listen_addresses=127.0.0.1 -c shared_buffers=32MB -c max_connections=50" start
+  ```
+  Earlier attempts died with `0xC0000142` / "could not reserve shared memory region … error code 487" while an orphaned backend still held port 55432; after clearing that process the instance has stayed up. If it is stopped (machine restart, crash), sign-in returns `503 SERVICE_UNAVAILABLE` until it is started again.

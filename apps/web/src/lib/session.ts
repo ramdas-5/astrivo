@@ -1,7 +1,9 @@
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import {
   getSessionByToken,
+  logger,
   sessionCookieName,
   type AuthContext,
 } from '@astrivo/core';
@@ -14,13 +16,25 @@ export async function readSession(): Promise<AuthContext | null> {
   if (!token) return null;
   try {
     return await getSessionByToken(getDb(), token);
-  } catch {
+  } catch (error) {
+    // A database outage is not "signed out"; log it so the redirect to the
+    // sign-in screen is diagnosable instead of looking like a session expiry.
+    logger.warn('session.lookup_failed', {
+      error: error instanceof Error ? error.message.slice(0, 200) : 'unknown',
+    });
     return null;
   }
 }
 
+/**
+ * Request-scoped session read. A layout and its page render in the same
+ * request, so React's cache turns their two session lookups into one query.
+ * Deliberately not used by route handlers, where `cache` is not request-scoped.
+ */
+const readSessionForRender = cache(readSession);
+
 export async function requireSession(nextPath?: string): Promise<AuthContext> {
-  const session = await readSession();
+  const session = await readSessionForRender();
   if (!session) {
     const target = nextPath ? `/sign-in?next=${encodeURIComponent(nextPath)}` : '/sign-in';
     redirect(target);

@@ -1,8 +1,13 @@
 import { notFound, redirect } from 'next/navigation';
-import { AppError, getMe, getRoomSummary, mediaConfigured } from '@astrivo/core';
+import {
+  AppError,
+  getRoomAccessWithHub,
+  mediaConfigured,
+  requireRoomPermission,
+} from '@astrivo/core';
 import { hasPermission } from '@astrivo/permissions';
 import { getDb } from '@astrivo/database';
-import { requireSession } from '@/lib/session';
+import { loadAppShell, loadHubShell } from '@/lib/server-data';
 import { VoiceRoomView } from '@/components/voice/voice-room';
 
 export const dynamic = 'force-dynamic';
@@ -18,13 +23,16 @@ export default async function VoiceRoomPage({
   params: Promise<{ hubId: string; roomId: string }>;
 }) {
   const { hubId, roomId } = await params;
-  const session = await requireSession(`/h/${hubId}/voice/${roomId}`);
+  // Cached in this request: the Hub and app layouts already loaded both.
+  const [hubShell, appShell] = await Promise.all([loadHubShell(hubId), loadAppShell()]);
+  if (!hubShell.ok) notFound();
   const db = getDb();
 
   let data;
   try {
-    const access = await getRoomSummary(db, roomId, session.user.id);
-    if (access.room.hubId !== hubId) notFound();
+    const access = await getRoomAccessWithHub(db, roomId, hubId, hubShell.data.hubAccess);
+    if (!access || access.room.archivedAt) notFound();
+    requireRoomPermission(access, 'room.view');
     if (access.room.kind === 'text') redirect(`/h/${hubId}/r/${roomId}`);
 
     const context = { overrides: access.overrides };
@@ -36,7 +44,7 @@ export default async function VoiceRoomPage({
     };
     if (!permissions.connect) notFound();
 
-    const me = await getMe(db, session.user.id);
+    const me = appShell.me;
     const timedOut = isUserTimedOut(access.hub.timeoutUntil);
 
     data = { access, permissions, me, timedOut };

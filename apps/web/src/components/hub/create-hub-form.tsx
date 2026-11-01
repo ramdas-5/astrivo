@@ -6,7 +6,7 @@ import { apiFetch, ApiError } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { Field, FormError, SelectField, TextAreaField } from '@/components/ui/field';
 
-export function CreateHubForm({ emailVerified }: { emailVerified: boolean }) {
+export function CreateHubForm({ emailVerified = true }: { emailVerified?: boolean } = {}) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,11 +49,6 @@ export function CreateHubForm({ emailVerified }: { emailVerified: boolean }) {
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
       <FormError message={error} />
-      {!emailVerified ? (
-        <p className="rounded-sm border border-warning/50 bg-warning/10 px-3 py-2 text-meta text-warning">
-          Verify your email before creating a Hub.
-        </p>
-      ) : null}
       <Field
         id="name"
         name="name"
@@ -85,7 +80,7 @@ export function CreateHubForm({ emailVerified }: { emailVerified: boolean }) {
         <option value="public">Public — discoverable</option>
       </SelectField>
       <div className="flex flex-wrap gap-2 pt-2">
-        <Button type="submit" size="lg" loading={loading} loadingLabel="Creating Hub…" disabled={!emailVerified}>
+        <Button type="submit" size="lg" loading={loading} loadingLabel="Creating Hub…">
           Create Hub
         </Button>
         <Button type="button" variant="quiet" onClick={() => router.back()}>

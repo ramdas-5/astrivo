@@ -1,13 +1,13 @@
 import { notFound, redirect } from 'next/navigation';
 import {
   AppError,
-  getMe,
-  getRoomSummary,
+  getRoomAccessWithHub,
   listRoomMessages,
+  requireRoomPermission,
 } from '@astrivo/core';
 import { hasPermission } from '@astrivo/permissions';
 import { getDb } from '@astrivo/database';
-import { requireSession } from '@/lib/session';
+import { loadAppShell, loadHubShell } from '@/lib/server-data';
 import { RoomView } from '@/components/chat/room-view';
 
 export const dynamic = 'force-dynamic';
@@ -18,13 +18,19 @@ export default async function TextRoomPage({
   params: Promise<{ hubId: string; roomId: string }>;
 }) {
   const { hubId, roomId } = await params;
-  const session = await requireSession(`/h/${hubId}/r/${roomId}`);
+  // Both loaders are request-cached: the Hub layout already resolved this Hub
+  // access and the app layout already loaded the viewer's profile.
+  const [hubShell, appShell] = await Promise.all([loadHubShell(hubId), loadAppShell()]);
+  if (!hubShell.ok) notFound();
+
   const db = getDb();
+  const session = hubShell.data.session;
 
   let data;
   try {
-    const access = await getRoomSummary(db, roomId, session.user.id);
-    if (access.room.hubId !== hubId) notFound();
+    const access = await getRoomAccessWithHub(db, roomId, hubId, hubShell.data.hubAccess);
+    if (!access || access.room.archivedAt) notFound();
+    requireRoomPermission(access, 'room.view');
     if (access.room.kind === 'voice') redirect(`/h/${hubId}/voice/${roomId}`);
 
     const context = { overrides: access.overrides };
@@ -39,12 +45,16 @@ export default async function TextRoomPage({
     };
     if (!permissions.read) notFound();
 
-    const [history, me] = await Promise.all([
-      listRoomMessages(db, { userId: session.user.id, roomId, limit: 50 }),
-      getMe(db, session.user.id),
-    ]);
+    // Access is already proven above, so the history read can skip its own
+    // Hub/role lookup.
+    const history = await listRoomMessages(db, {
+      userId: session.user.id,
+      roomId,
+      limit: 50,
+      access,
+    });
 
-    data = { access, permissions, history, me };
+    data = { access, permissions, history, me: appShell.me };
   } catch (error) {
     if (error instanceof AppError) notFound();
     throw error;

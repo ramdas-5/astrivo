@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { requireSession } from '@/lib/session';
 import {
   AppError,
@@ -9,11 +10,16 @@ import {
   getRoomNavigation,
   listConversations,
   listHubs,
+  type HubAccess,
 } from '@astrivo/core';
 import { hasPermission } from '@astrivo/permissions';
 import { getDb } from '@astrivo/database';
 
-export async function loadAppShell(nextPath?: string) {
+/**
+ * Request-scoped app chrome. The layout and any page that also needs the
+ * viewer's Hubs or conversations share one set of queries.
+ */
+export const loadAppShell = cache(async (nextPath?: string) => {
   const session = await requireSession(nextPath);
   const db = getDb();
   const [me, hubs, conversations, unseen] = await Promise.all([
@@ -31,7 +37,7 @@ export async function loadAppShell(nextPath?: string) {
     unseen,
     flags: featureFlags(),
   };
-}
+});
 
 export type AppShellData = Awaited<ReturnType<typeof loadAppShell>>;
 
@@ -41,6 +47,8 @@ export type HubShellResult =
 
 export interface HubShellData {
   session: Awaited<ReturnType<typeof requireSession>>;
+  /** Full access record, reuse it for room access instead of re-querying. */
+  hubAccess: HubAccess;
   hub: Awaited<ReturnType<typeof getHubOverview>>['hub'];
   roles: Awaited<ReturnType<typeof getHubOverview>>['roles'];
   isOwner: boolean;
@@ -64,7 +72,7 @@ export interface HubShellData {
  * Loads the Hub chrome. A missing Hub and a Hub the viewer cannot see are both
  * reported as unavailable so the UI never confirms a private Hub's existence.
  */
-export async function loadHubShell(hubId: string): Promise<HubShellResult> {
+export const loadHubShell = cache(async (hubId: string): Promise<HubShellResult> => {
   const session = await requireSession(`/h/${hubId}`);
   const db = getDb();
   try {
@@ -79,6 +87,7 @@ export async function loadHubShell(hubId: string): Promise<HubShellResult> {
       ok: true,
       data: {
         session,
+        hubAccess: overview,
         hub: overview.hub,
         roles: overview.roles,
         isOwner: overview.isOwner,
@@ -108,4 +117,4 @@ export async function loadHubShell(hubId: string): Promise<HubShellResult> {
       message: 'You do not have access to this Hub.',
     };
   }
-}
+});

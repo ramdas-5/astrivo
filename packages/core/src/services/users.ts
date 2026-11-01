@@ -90,16 +90,9 @@ export async function updatePreferences(
     .onConflictDoUpdate({ target: userPreferences.userId, set: values });
 }
 
-export async function ensureEmailVerified(db: Database, userId: string): Promise<void> {
-  const [row] = await db
-    .select({ emailVerifiedAt: users.emailVerifiedAt })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1);
-  if (!row) throw notFound('Account not found.');
-  if (!row.emailVerifiedAt) {
-    throw forbidden('Verify your email address before creating or joining Hubs.');
-  }
+export async function ensureEmailVerified(_db: Database, _userId: string): Promise<void> {
+  // Email verification is not required; all active accounts are permitted
+  return;
 }
 
 export async function getPublicProfile(db: Database, username: string, viewerId: string) {

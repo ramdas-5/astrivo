@@ -19,18 +19,16 @@ export function SignInForm({ next }: { next?: string }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [verificationPending, setVerificationPending] = useState(false);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setLoading(true);
     setError(null);
     setFieldErrors({});
-    setVerificationPending(false);
 
     const data = new FormData(event.currentTarget);
     try {
-      const result = await apiFetch<{ user: AuthUser; verificationPending: boolean }>(
+      await apiFetch<{ user: AuthUser }>(
         '/auth/login',
         {
           method: 'POST',
@@ -40,7 +38,6 @@ export function SignInForm({ next }: { next?: string }) {
           }),
         },
       );
-      setVerificationPending(result.verificationPending);
       router.push(next && next.startsWith('/') ? next : '/home');
       router.refresh();
     } catch (caught) {
@@ -65,7 +62,7 @@ export function SignInForm({ next }: { next?: string }) {
       <div className="flex flex-col gap-1">
         <h1 className="text-page font-semibold">Welcome back</h1>
         <p className="text-meta text-muted">
-          Sign in to rejoin your Hubs and pick up the conversation.
+          Sign in with your email or username to rejoin your Hubs and pick up the conversation.
         </p>
       </div>
 
@@ -74,13 +71,15 @@ export function SignInForm({ next }: { next?: string }) {
         <Field
           id="email"
           name="email"
-          label="Email"
-          type="email"
-          autoComplete="email"
-          inputMode="email"
+          label="Email or username"
+          type="text"
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
           required
           error={fieldErrors.email}
-          placeholder="you@example.com"
+          placeholder="you@example.com or alex-demo"
+          hint="Use either the email address or the username on your account."
         />
         <Field
           id="password"
@@ -100,13 +99,6 @@ export function SignInForm({ next }: { next?: string }) {
           Sign in
         </Button>
       </form>
-
-      {verificationPending ? (
-        <p className="rounded-sm border border-warning/50 bg-warning/10 px-3 py-2 text-meta text-warning">
-          Your email is not verified yet. You can explore Astrivo now, but creating Hubs and invites
-          requires verification.
-        </p>
-      ) : null}
 
       <p className="text-meta text-muted">
         New to Astrivo?{' '}

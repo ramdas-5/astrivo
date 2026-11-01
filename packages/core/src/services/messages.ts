@@ -315,13 +315,15 @@ export interface ListMessagesParams {
   roomId: string;
   cursor?: string;
   limit?: number;
+  /** Already-resolved access, supplied when the caller checked permission itself. */
+  access?: RoomAccess;
 }
 
 export async function listRoomMessages(
   db: Database,
   params: ListMessagesParams,
 ): Promise<{ messages: MessageDto[]; nextCursor: string | null; hasMore: boolean }> {
-  const access = await getRoomAccess(db, params.roomId, params.userId);
+  const access = params.access ?? (await getRoomAccess(db, params.roomId, params.userId));
   requireRoomPermission(access, 'message.read', "You don't have access to this room.");
 
   const limit = Math.min(Math.max(params.limit ?? 50, 1), 100);

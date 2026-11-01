@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { getDb } from '@astrivo/database';
-import { getConversation, getMe, listConversationMessages } from '@astrivo/core';
-import { requireSession } from '@/lib/session';
+import { getConversation, listConversationMessages } from '@astrivo/core';
+import { loadAppShell } from '@/lib/server-data';
 import { DmChatView } from './dm-chat-view';
 
 export const dynamic = 'force-dynamic';
@@ -12,22 +12,18 @@ export default async function ConversationPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const session = await requireSession(`/messages/${id}`);
+  // The (app) layout already loaded this viewer for the request.
+  const { me, session } = await loadAppShell();
   const db = getDb();
 
   let conversation;
   let history;
-  let me;
 
   try {
-    const [conv, hist, user] = await Promise.all([
+    [conversation, history] = await Promise.all([
       getConversation(db, id, session.user.id),
       listConversationMessages(db, id, session.user.id, { limit: 50 }),
-      getMe(db, session.user.id),
     ]);
-    conversation = conv;
-    history = hist;
-    me = user;
   } catch {
     notFound();
   }
