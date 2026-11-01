@@ -7,7 +7,6 @@ import { optionalSession } from '@/lib/session';
 const links = [
   { href: '/features', label: 'Features' },
   { href: '/discover', label: 'Discover' },
-  { href: '/pricing', label: 'Pricing' },
   { href: '/help', label: 'Help' },
 ];
 
@@ -70,7 +69,6 @@ export default async function PublicLayout({ children }: { children: ReactNode }
             items={[
               { href: '/features', label: 'Features' },
               { href: '/discover', label: 'Discover Hubs' },
-              { href: '/pricing', label: 'Pricing' },
               { href: '/status', label: 'Status' },
             ]}
           />

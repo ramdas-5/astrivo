@@ -6,16 +6,28 @@ import { MoreHorizontal } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from './button';
 
+export type DropdownSide = 'bottom' | 'top' | 'right' | 'left';
+
+const panelSide: Record<DropdownSide, string> = {
+  bottom: 'top-full mt-1',
+  top: 'bottom-full mb-1',
+  right: 'bottom-0 left-full ml-2',
+  left: 'bottom-0 right-full mr-2',
+};
+
 export function DropdownMenu({
   label,
   children,
   align = 'end',
+  side = 'bottom',
   triggerContent,
   className,
 }: {
   label: string;
   children: (close: () => void) => ReactNode;
   align?: 'start' | 'end';
+  /** Which edge of the trigger the panel opens from. Use `right`/`left` in narrow rails. */
+  side?: DropdownSide;
   triggerContent?: ReactNode;
   className?: string;
 }) {
@@ -85,8 +97,9 @@ export function DropdownMenu({
           role="menu"
           aria-label={label}
           className={cn(
-            'absolute top-full z-40 mt-1 min-w-48 animate-[fade_150ms_ease-out] rounded-sm border border-line/45 bg-surface p-1 shadow-overlay',
+            'scroll-contained absolute z-40 w-max min-w-48 max-w-[min(18rem,calc(100dvw-1.5rem))] max-h-[min(24rem,calc(100dvh-1.5rem))] animate-[fade_150ms_ease-out] rounded-sm border border-line/45 bg-surface p-1 shadow-overlay',
             align === 'end' ? 'right-0' : 'left-0',
+            panelSide[side],
           )}
         >
           {children(handleClose)}

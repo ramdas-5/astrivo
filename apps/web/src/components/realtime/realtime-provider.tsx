@@ -1,4 +1,4 @@
-'use client';
+"use client";
 
 import {
   createContext,
@@ -9,13 +9,14 @@ import {
   useRef,
   useState,
   type ReactNode,
-} from 'react';
-import { io, type Socket } from 'socket.io-client';
-import { SERVER_EVENTS } from '@astrivo/contracts';
-import { useToast } from '@/components/ui/toast';
-import { newNonce } from '@/lib/utils';
+} from "react";
+import { io, type Socket } from "socket.io-client";
+import { SERVER_EVENTS } from "@astrivo/contracts";
+import { useToast } from "@/components/ui/toast";
+import { newNonce } from "@/lib/utils";
 
-export type ConnectionStatus = 'connecting' | 'online' | 'reconnecting' | 'offline';
+export type ConnectionStatus =
+  "connecting" | "online" | "reconnecting" | "offline";
 
 export interface RealtimeEvent<T = unknown> {
   event: string;
@@ -38,7 +39,11 @@ interface RealtimeApi {
   epoch: number;
   unseen: number;
   setUnseen: (value: number | ((current: number) => number)) => void;
-  send: <T = unknown>(event: string, payload: unknown, timeoutMs?: number) => Promise<T>;
+  send: <T = unknown>(
+    event: string,
+    payload: unknown,
+    timeoutMs?: number,
+  ) => Promise<T>;
   subscribe: (event: string, handler: Handler) => () => void;
 }
 
@@ -46,21 +51,22 @@ const RealtimeContext = createContext<RealtimeApi | null>(null);
 
 export function useRealtime(): RealtimeApi {
   const context = useContext(RealtimeContext);
-  if (!context) throw new Error('useRealtime must be used inside <RealtimeProvider>');
+  if (!context)
+    throw new Error("useRealtime must be used inside <RealtimeProvider>");
   return context;
 }
 
 export function RealtimeProvider({
   children,
   initialUnseen = 0,
-  presence = 'online',
+  presence = "online",
 }: {
   children: ReactNode;
   initialUnseen?: number;
-  presence?: 'online' | 'away' | 'invisible';
+  presence?: "online" | "away" | "invisible";
 }) {
   const toast = useToast();
-  const [status, setStatus] = useState<ConnectionStatus>('connecting');
+  const [status, setStatus] = useState<ConnectionStatus>("connecting");
   const [epoch, setEpoch] = useState(0);
   const [unseen, setUnseen] = useState(initialUnseen);
   const socketRef = useRef<Socket | null>(null);
@@ -69,12 +75,21 @@ export function RealtimeProvider({
   const pendingRef = useRef(
     new Map<
       string,
-      { resolve: (value: SendResult) => void; reject: (error: Error) => void; timer: number }
+      {
+        resolve: (value: SendResult) => void;
+        reject: (error: Error) => void;
+        timer: number;
+      }
     >(),
   );
 
   const dispatch = useCallback((name: string, raw: unknown) => {
-    const envelope = raw as { v?: number; event?: string; occurredAt?: string; payload?: unknown };
+    const envelope = raw as {
+      v?: number;
+      event?: string;
+      occurredAt?: string;
+      payload?: unknown;
+    };
     const event: RealtimeEvent = {
       event: envelope?.event ?? name,
       occurredAt: envelope?.occurredAt ?? new Date().toISOString(),
@@ -84,10 +99,12 @@ export function RealtimeProvider({
   }, []);
 
   useEffect(() => {
-    const url = process.env.NEXT_PUBLIC_REALTIME_URL ?? 'http://localhost:4001';
+    // Empty in the supported single-host deployment: the browser then opens the
+    // socket against its own origin, which is where the gateway is proxied.
+    const url = process.env.NEXT_PUBLIC_REALTIME_URL?.trim() || undefined;
     const socket = io(url, {
       withCredentials: true,
-      transports: ['websocket', 'polling'],
+      transports: ["websocket", "polling"],
       reconnection: true,
       reconnectionAttempts: Infinity,
       reconnectionDelay: 800,
@@ -97,15 +114,15 @@ export function RealtimeProvider({
     socketRef.current = socket;
 
     const onConnect = () => {
-      setStatus('online');
+      setStatus("online");
       if (connectedOnce.current) {
         setEpoch((value) => value + 1);
-        toast.show('Reconnected. Catch-up will fetch anything you missed.');
+        toast.show("Reconnected. Catch-up will fetch anything you missed.");
       }
       connectedOnce.current = true;
-      socket.emit('astrivo:event', {
+      socket.emit("astrivo:event", {
         v: 1,
-        event: 'presence:set',
+        event: "presence:set",
         requestId: newNonce(),
         occurredAt: new Date().toISOString(),
         payload: { state: presence },
@@ -113,26 +130,32 @@ export function RealtimeProvider({
     };
 
     const onDisconnect = (reason: string) => {
-      setStatus(reason === 'io client disconnect' ? 'offline' : 'reconnecting');
+      setStatus(reason === "io client disconnect" ? "offline" : "reconnecting");
       for (const [, pending] of pendingRef.current) {
-        pending.reject(new Error('The realtime connection closed before the action completed.'));
+        pending.reject(
+          new Error(
+            "The realtime connection closed before the action completed.",
+          ),
+        );
         window.clearTimeout(pending.timer);
       }
       pendingRef.current.clear();
     };
 
     const onConnectError = () => {
-      setStatus((current) => (current === 'online' ? 'reconnecting' : 'offline'));
+      setStatus((current) =>
+        current === "online" ? "reconnecting" : "offline",
+      );
     };
 
-    socket.on('connect', onConnect);
-    socket.on('disconnect', onDisconnect);
-    socket.on('connect_error', onConnectError);
+    socket.on("connect", onConnect);
+    socket.on("disconnect", onDisconnect);
+    socket.on("connect_error", onConnectError);
 
     for (const name of SERVER_EVENTS) {
       socket.on(name, (payload: unknown) => {
         dispatch(name, payload);
-        if (name === 'notification:created') {
+        if (name === "notification:created") {
           setUnseen((value) => value + 1);
         }
       });
@@ -151,13 +174,15 @@ export function RealtimeProvider({
     <T,>(event: string, payload: unknown, timeoutMs = 12_000): Promise<T> => {
       const socket = socketRef.current;
       if (!socket?.connected) {
-        return Promise.reject(new Error('You are offline. Reconnect and try again.'));
+        return Promise.reject(
+          new Error("You are offline. Reconnect and try again."),
+        );
       }
       const requestId = newNonce();
       return new Promise<T>((resolve, reject) => {
         const timer = window.setTimeout(() => {
           pendingRef.current.delete(requestId);
-          reject(new Error('The server did not confirm that action in time.'));
+          reject(new Error("The server did not confirm that action in time."));
         }, timeoutMs);
 
         pendingRef.current.set(requestId, {
@@ -167,15 +192,23 @@ export function RealtimeProvider({
         });
 
         socket.emit(
-          'astrivo:event',
-          { v: 1, event, requestId, occurredAt: new Date().toISOString(), payload },
+          "astrivo:event",
+          {
+            v: 1,
+            event,
+            requestId,
+            occurredAt: new Date().toISOString(),
+            payload,
+          },
           (ack: SendResult) => {
             const pending = pendingRef.current.get(requestId);
             if (!pending) return;
             window.clearTimeout(pending.timer);
             pendingRef.current.delete(requestId);
             if (!ack?.ok) {
-              pending.reject(new Error(ack?.error?.message ?? 'The action was rejected.'));
+              pending.reject(
+                new Error(ack?.error?.message ?? "The action was rejected."),
+              );
               return;
             }
             pending.resolve(ack);
@@ -201,5 +234,7 @@ export function RealtimeProvider({
     [status, epoch, unseen, send, subscribe],
   );
 
-  return <RealtimeContext.Provider value={api}>{children}</RealtimeContext.Provider>;
+  return (
+    <RealtimeContext.Provider value={api}>{children}</RealtimeContext.Provider>
+  );
 }

@@ -61,7 +61,7 @@ Platform: **Astrivo — A Universe Where Chats and Voices Meet**
 
 ### 1.7 Complete Screen Implementation (60 Screens from `04_ROUTES_AND_SCREENS.md`)
 - **Public & Authentication (10 screens)**:
-  - Landing (`/`), Features (`/features`), Pricing (`/pricing`), Status (`/status`), Help (`/help`).
+  - Landing (`/`), Features (`/features`), Status (`/status`), Help (`/help`). Pricing (`/pricing`) was removed on request: the deployment has no billing, so the page and its header/footer links were deleted rather than left as a dead plan comparison.
   - Sign-in (`/sign-in`), Sign-up (`/sign-up`, instant verification & direct onboarding), Forgot password (`/forgot-password`), Reset password (`/reset-password`), Challenge / 2FA screen (`/auth/challenge`), Invite acceptance (`/invite/[code]`). Redirect `/verify-email` to `/home`.
 - **Account & Settings Suite (8 screens)**:
   - Settings layout with tactile navigation sidebar.

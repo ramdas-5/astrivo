@@ -1,0 +1,20 @@
+# Single public port: everything on one hostname so the session cookie is sent
+# to both the web app and the Socket.IO gateway.
+# Binds $PORT when the platform sets one (Render/Railway/Fly), otherwise 8080.
+:{$PORT:8080} {
+	encode gzip
+
+	# Socket.IO (polling + WebSocket upgrade handled by Caddy)
+	handle /socket.io/* {
+		reverse_proxy 127.0.0.1:4001
+	}
+
+	# Platform health check for the gateway itself, useful during rollouts.
+	handle /health/* {
+		reverse_proxy 127.0.0.1:4001
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
+}

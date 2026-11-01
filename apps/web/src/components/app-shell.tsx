@@ -142,7 +142,11 @@ export function AppShell({ me, hubs, conversations, unseen, dmEnabled, children 
             active={pathname === '/notifications'}
           />
           <RailIcon href="/search" label="Search" icon={<Search className="size-5" />} active={pathname === '/search'} />
-          <DropdownMenu label="Your account" triggerContent={<Avatar name={me.displayName} color={me.color} size="sm" />}>
+          <DropdownMenu
+            label="Your account"
+            side="right"
+            triggerContent={<Avatar name={me.displayName} color={me.color} size="sm" />}
+          >
             {(close) => <AccountMenuItems me={me} close={close} />}
           </DropdownMenu>
         </div>
@@ -310,9 +314,6 @@ export function AccountMenuItems({ me, close }: { me: MeDto; close: () => void }
       <MenuLink href="/settings/accessibility">Accessibility</MenuLink>
       <MenuLink href="/settings/data">Your data</MenuLink>
       <MenuSeparator />
-      <MenuItem onClick={() => close()} disabled>
-        <span className="text-caption">Press Escape to close</span>
-      </MenuItem>
       <SignOutMenuItem />
     </>
   );
