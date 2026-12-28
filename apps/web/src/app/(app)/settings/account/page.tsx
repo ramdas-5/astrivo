@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { getDb } from '@astrivo/database';
 import { getMe } from '@astrivo/core';
 import { requireSession } from '@/lib/session';
-import { Badge } from '@/components/ui/badge';
 import { buttonClass } from '@/components/ui/button';
 
 export const dynamic = 'force-dynamic';
@@ -24,7 +23,7 @@ export default async function SettingsAccountPage() {
         <div className="flex flex-col justify-between gap-1 py-4 sm:flex-row sm:items-center">
           <div>
             <p className="text-meta font-medium text-ink">Username</p>
-            <p className="text-caption text-muted">Unique handle used for mentions and direct messages.</p>
+            <p className="text-caption text-muted">Unique handle used for mentions across your Hubs.</p>
           </div>
           <span className="font-mono text-meta text-ink-secondary">@{me.username}</span>
         </div>
@@ -32,7 +31,7 @@ export default async function SettingsAccountPage() {
         <div className="flex flex-col justify-between gap-1 py-4 sm:flex-row sm:items-center">
           <div>
             <p className="text-meta font-medium text-ink">Email Address</p>
-            <p className="text-caption text-muted">Used for login and security recovery.</p>
+            <p className="text-caption text-muted">Used for signing in.</p>
           </div>
           <span className="text-meta text-ink-secondary">{me.email}</span>
         </div>
@@ -40,29 +39,13 @@ export default async function SettingsAccountPage() {
         <div className="flex flex-col justify-between gap-1 py-4 sm:flex-row sm:items-center">
           <div>
             <p className="text-meta font-medium text-ink">Account Security</p>
-            <p className="text-caption text-muted">Manage your password and active login devices.</p>
+            <p className="text-caption text-muted">Manage your account password.</p>
           </div>
           <div className="flex items-center gap-2">
             <Link href="/settings/password" className={buttonClass('secondary', 'sm')}>
               Change password
             </Link>
-            <Link href="/settings/privacy" className={buttonClass('secondary', 'sm')}>
-              View sessions
-            </Link>
           </div>
-        </div>
-      </div>
-
-      <div className="rounded-sm border border-danger/30 bg-danger/5 p-4 mt-4">
-        <h3 className="text-body-strong font-semibold text-danger">Delete Account</h3>
-        <p className="text-caption text-muted mt-1">
-          Once your account is deleted, your profile is permanently soft-deleted, active memberships are revoked,
-          and your personal sessions are invalidated immediately.
-        </p>
-        <div className="mt-3">
-          <Link href="/settings/data" className={buttonClass('destructive', 'sm')}>
-            Manage data & account deletion
-          </Link>
         </div>
       </div>
     </div>

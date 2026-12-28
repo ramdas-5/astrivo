@@ -1,5 +1,4 @@
 import { notFound } from 'next/navigation';
-import Link from 'next/link';
 import { getDb } from '@astrivo/database';
 import { getHubAccess, listMembers, listRoles } from '@astrivo/core';
 import { hasPermission } from '@astrivo/permissions';
@@ -35,7 +34,7 @@ export default async function HubAdminMembersPage({
       <div>
         <h2 className="text-section font-semibold text-ink">Member Administration</h2>
         <p className="text-meta text-muted">
-          Manage member roles, apply timeouts, kick or permanently ban abusive accounts.
+          Manage member roles, kick or ban accounts.
         </p>
       </div>
 
@@ -49,12 +48,9 @@ export default async function HubAdminMembersPage({
               <Avatar name={member.displayName} color={member.color} size="md" />
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <Link
-                    href={`/u/${member.username}`}
-                    className="truncate text-meta font-medium text-ink hover:underline"
-                  >
+                  <span className="truncate text-meta font-medium text-ink">
                     {member.displayName}
-                  </Link>
+                  </span>
                   <span className="text-caption text-muted">@{member.username}</span>
                   {member.isOwner ? <Badge tone="accent">Owner</Badge> : null}
                 </div>
@@ -75,8 +71,6 @@ export default async function HubAdminMembersPage({
               }))}
               canManageMembers={canManageMembers}
               canManageRoles={canManageRoles}
-              isOwnerViewer={access.isOwner}
-              dmEnabled={true}
             />
           </div>
         ))}

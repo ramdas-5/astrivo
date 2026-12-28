@@ -12,11 +12,6 @@ import { VoiceRoomView } from '@/components/voice/voice-room';
 
 export const dynamic = 'force-dynamic';
 
-function isUserTimedOut(until: Date | null): boolean {
-  if (!until) return false;
-  return until.getTime() > Date.now();
-}
-
 export default async function VoiceRoomPage({
   params,
 }: {
@@ -45,9 +40,8 @@ export default async function VoiceRoomPage({
     if (!permissions.connect) notFound();
 
     const me = appShell.me;
-    const timedOut = isUserTimedOut(access.hub.timeoutUntil);
 
-    data = { access, permissions, me, timedOut };
+    data = { access, permissions, me };
   } catch (error) {
     if (error instanceof AppError) notFound();
     throw error;
@@ -60,7 +54,6 @@ export default async function VoiceRoomPage({
       me={{ id: data.me.id, displayName: data.me.displayName, color: data.me.color }}
       permissions={data.permissions}
       mediaAvailable={mediaConfigured()}
-      timedOut={data.timedOut}
     />
   );
 }

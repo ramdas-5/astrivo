@@ -9,7 +9,6 @@ import {
   rolePermissions,
   roomPermissionOverrides,
   rooms,
-  hubTimeouts,
 } from '@astrivo/database';
 import {
   hasPermission,
@@ -37,7 +36,6 @@ export interface HubAccess {
     name: string;
     slug: string;
     description: string | null;
-    visibility: 'private' | 'public';
     iconKey: string;
   };
   membershipStatus: MembershipStatus | null;
@@ -46,7 +44,6 @@ export interface HubAccess {
   isBanned: boolean;
   roles: RoleSummary[];
   maxPriority: number;
-  timeoutUntil: Date | null;
   subject: PolicySubject;
 }
 
@@ -70,7 +67,6 @@ export async function getHubAccess(
       name: hubs.name,
       slug: hubs.slug,
       description: hubs.description,
-      visibility: hubs.visibility,
       iconKey: hubs.iconKey,
     })
     .from(hubs)
@@ -123,7 +119,7 @@ export async function getHubAccess(
   const isBanned = Boolean(ban) || membershipStatus === 'banned';
 
   const roleIds = roleRows.map((role) => role.id);
-  const [grantRows, [timeout]] = await Promise.all([
+  const [grantRows] = await Promise.all([
     roleIds.length > 0
       ? db
           .select({
@@ -134,18 +130,6 @@ export async function getHubAccess(
           .from(rolePermissions)
           .where(inArray(rolePermissions.roleId, roleIds))
       : Promise.resolve([] as { roleId: string; permission: string; effect: string }[]),
-    db
-      .select({ until: hubTimeouts.until })
-      .from(hubTimeouts)
-      .where(
-        and(
-          eq(hubTimeouts.hubId, hubId),
-          eq(hubTimeouts.userId, userId),
-          gt(hubTimeouts.until, new Date()),
-        ),
-      )
-      .orderBy(hubTimeouts.until)
-      .limit(1),
   ]);
 
   const grants: RoleGrant[] = grantRows.map((row) => ({
@@ -167,7 +151,6 @@ export async function getHubAccess(
     isBanned,
     roles: roleRows,
     maxPriority,
-    timeoutUntil: timeout?.until ?? null,
     subject: {
       userId,
       isOwner,
@@ -310,9 +293,4 @@ export function requireRoomPermission(
   if (!hasPermission(permission, access.hub.subject, { overrides: access.overrides })) {
     throw forbidden(message ?? "You don't have access to this room.");
   }
-}
-
-/** Active send timeout, if any. Used by chat services and the gateway. */
-export function timeoutActive(access: HubAccess): boolean {
-  return Boolean(access.timeoutUntil && access.timeoutUntil.getTime() > Date.now());
 }

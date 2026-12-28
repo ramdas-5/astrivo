@@ -23,12 +23,6 @@ Provide an implementation guide for creating a working `.env.example`. Do not po
 | `S3_BUCKET` | uploads | `astrivo-private` | no |
 | `S3_ACCESS_KEY_ID` | uploads | dev/test-only credentials | **yes** |
 | `S3_SECRET_ACCESS_KEY` | uploads | dev/test-only credentials | **yes** |
-| `EMAIL_FROM` | emails | `noreply@your-domain.example` | no |
-| `EMAIL_API_KEY` | production email | provider-issued credential | **yes** |
-| `FEATURE_DM` | optional | `false` during rollout | no |
-| `FEATURE_UPLOADS` | optional | `false` until storage configured | no |
-| `FEATURE_ORBITS` | optional | `false` | no |
-| `FEATURE_NOVA` | optional | `false` | no |
 | `SENTRY_DSN` | optional | monitoring endpoint | sensitive handling |
 
 ## Rules

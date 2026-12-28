@@ -36,14 +36,14 @@ const pillars = [
   {
     icon: Blocks,
     title: 'Hubs, not endless servers',
-    body: 'Group rooms into categories, give roles real capabilities, and keep each community’s audit trail separate and legible.',
+    body: 'Group rooms into categories, give roles real capabilities, and keep each community’s access rules clear and legible.',
   },
 ];
 
 const structure = [
   { label: 'Hub rail', detail: 'Every community you belong to' },
   { label: 'Room list', detail: 'Text and voice, grouped by category' },
-  { label: 'Conversation', detail: 'Persistent history with replies and reactions' },
+  { label: 'Conversation', detail: 'Persistent history with editing and moderation' },
   { label: 'Voice dock', detail: 'Your live call follows you across rooms' },
 ];
 
@@ -81,8 +81,7 @@ export default function LandingPage() {
               </Link>
             </div>
             <p className="text-caption text-muted">
-              Email verification, session controls and exportable data are included. No card
-              required.
+              Private, invitation-only Hubs. No card required.
             </p>
           </div>
 
@@ -192,13 +191,10 @@ export default function LandingPage() {
               Astrivo is deliberately ordered: identity, community, conversation, media. Nothing
               asks for a camera before it knows who you are.
             </p>
-            <Link href="/features" className="text-link w-fit text-meta">
-              See the full feature map
-            </Link>
           </div>
           <ol className="flex flex-col gap-3">
             {[
-              ['Create an account', 'Verify your email, choose a display name, set privacy defaults.'],
+              ['Create an account', 'Choose a display name and username, then sign in.'],
               ['Start a Hub', 'You become the Owner; default text and voice rooms are created for you.'],
               ['Invite your people', 'Share a revocable invite with a use limit and expiry.'],
               ['Talk, listen, publish', 'Persistent chat first; LiveKit media only when it is configured.'],
@@ -232,8 +228,8 @@ export default function LandingPage() {
             <Link href="/sign-up" className={buttonClass('primary', 'lg')}>
               Start a Hub
             </Link>
-            <Link href="/discover" className={buttonClass('secondary', 'lg')}>
-              Explore public Hubs
+            <Link href="/sign-in" className={buttonClass('secondary', 'lg')}>
+              Sign in
             </Link>
           </div>
         </div>
@@ -245,7 +241,7 @@ export default function LandingPage() {
             <MonitorUp className="size-4" aria-hidden="true" /> Screen share with server-issued grants
           </p>
           <p className="flex items-center gap-2">
-            <KeyRound className="size-4" aria-hidden="true" /> HttpOnly sessions you can revoke
+            <KeyRound className="size-4" aria-hidden="true" /> HttpOnly sessions
           </p>
         </div>
       </section>

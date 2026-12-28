@@ -6,41 +6,31 @@ import {
   Check,
   Loader2,
   Pencil,
-  Reply,
   Send,
-  SmilePlus,
   Trash2,
   TriangleAlert,
-  X,
 } from 'lucide-react';
-import type { MessageDto, ReactionDto, RoomDto } from '@astrivo/contracts';
+import type { MessageDto, RoomDto } from '@astrivo/contracts';
 import { apiFetch, errorMessage } from '@/lib/api-client';
 import { cn, formatDay, formatTime, newNonce } from '@/lib/utils';
 import { useRealtime } from '@/components/realtime/realtime-provider';
 import { useToast } from '@/components/ui/toast';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
-import {
-  SelectField,
-  TextAreaField,
-} from '@/components/ui/field';
+import { ConfirmDialog } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 
 export interface RoomPermissions {
   read: boolean;
   send: boolean;
-  react: boolean;
   editOwn: boolean;
   deleteOwn: boolean;
   manage: boolean;
-  report: boolean;
 }
 
 interface PendingMessage {
   nonce: string;
   body: string;
-  replyTo: MessageDto | null;
   createdAt: string;
   error?: string;
 }
@@ -53,11 +43,8 @@ interface RoomViewProps {
   initialMessages: MessageDto[];
   initialCursor: string | null;
   initialHasMore: boolean;
-  timeoutUntil: string | null;
   compact: boolean;
 }
-
-const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀'];
 
 function mergeMessages(current: MessageDto[], incoming: MessageDto[]): MessageDto[] {
   if (incoming.length === 0) return current;
@@ -70,19 +57,13 @@ function sameDay(a: string, b: string): boolean {
   return new Date(a).toDateString() === new Date(b).toDateString();
 }
 
-function applyReaction(message: MessageDto, reactions: ReactionDto[]): MessageDto {
-  return { ...message, reactions };
-}
-
 export function RoomView({
   room,
-  hub,
   me,
   permissions,
   initialMessages,
   initialCursor,
   initialHasMore,
-  timeoutUntil,
   compact,
 }: RoomViewProps) {
   const realtime = useRealtime();
@@ -93,15 +74,9 @@ export function RoomView({
   const [cursor, setCursor] = useState<string | null>(initialCursor);
   const [hasMore, setHasMore] = useState(initialHasMore);
   const [loadingHistory, setLoadingHistory] = useState(false);
-  const [replyTo, setReplyTo] = useState<MessageDto | null>(null);
   const [editing, setEditing] = useState<MessageDto | null>(null);
   const [editBody, setEditBody] = useState('');
-  const [reactionTarget, setReactionTarget] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MessageDto | null>(null);
-  const [reportTarget, setReportTarget] = useState<MessageDto | null>(null);
-  const [reportReason, setReportReason] = useState('spam');
-  const [reportDetails, setReportDetails] = useState('');
-  const [reporting, setReporting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [typingUsers, setTypingUsers] = useState<Map<string, string>>(new Map());
   const [showJump, setShowJump] = useState(false);
@@ -116,8 +91,7 @@ export function RoomView({
   const typingStopRef = useRef<number | null>(null);
   const restoredScrollRef = useRef<number | null>(null);
 
-  const timeoutActive = timeoutUntil ? new Date(timeoutUntil).getTime() > Date.now() : false;
-  const canSend = permissions.send && !timeoutActive;
+  const canSend = permissions.send;
   const latestSeq = messages.at(-1)?.seq ?? 0;
 
   const typingLabel = useMemo(() => {
@@ -223,22 +197,6 @@ export function RoomView({
       setMessages((current) => mergeMessages(current, [message]));
     });
 
-    const unsubscribeReaction = realtimeSubscribe('reaction:changed', (event) => {
-      const payload = event.payload as {
-        messageId: string;
-        roomId: string;
-        reactions: ReactionDto[];
-      };
-      if (payload?.roomId !== room.id) return;
-      setMessages((current) =>
-        current.map((message) =>
-          message.id === payload.messageId
-            ? applyReaction(message, payload.reactions)
-            : message,
-        ),
-      );
-    });
-
     const unsubscribeTyping = realtimeSubscribe('typing:changed', (event) => {
       const payload = event.payload as {
         roomId: string;
@@ -266,7 +224,6 @@ export function RoomView({
       unsubscribeCreated();
       unsubscribeUpdated();
       unsubscribeDeleted();
-      unsubscribeReaction();
       unsubscribeTyping();
       unsubscribeRevoked();
     };
@@ -309,7 +266,7 @@ export function RoomView({
     }, 3500);
   }
 
-  async function dispatchMessage(body: string, reply: MessageDto | null, nonce: string) {
+  async function dispatchMessage(body: string, nonce: string) {
     try {
       if (realtime.status === 'online') {
         const data = await realtime.send<{ message: MessageDto; duplicate: boolean }>(
@@ -318,14 +275,13 @@ export function RoomView({
             roomId: room.id,
             clientNonce: nonce,
             body,
-            replyToId: reply?.id ?? null,
           },
         );
         setMessages((current) => mergeMessages(current, [data.message]));
       } else {
         const data = await apiFetch<{ message: MessageDto }>(`/rooms/${room.id}/messages`, {
           method: 'POST',
-          body: JSON.stringify({ clientNonce: nonce, body, replyToId: reply?.id ?? null }),
+          body: JSON.stringify({ clientNonce: nonce, body }),
         });
         setMessages((current) => mergeMessages(current, [data.message]));
       }
@@ -344,16 +300,14 @@ export function RoomView({
     const body = draft.trim();
     if (!body || !canSend || sendingHttp) return;
     const nonce = newNonce();
-    const reply = replyTo;
     setDraft('');
-    setReplyTo(null);
     setPending((current) => [
       ...current,
-      { nonce, body, replyTo: reply, createdAt: new Date().toISOString() },
+      { nonce, body, createdAt: new Date().toISOString() },
     ]);
     scrollToBottom('auto');
     setSendingHttp(true);
-    await dispatchMessage(body, reply, nonce);
+    await dispatchMessage(body, nonce);
     setSendingHttp(false);
     if (typingStopRef.current) window.clearTimeout(typingStopRef.current);
     typingSentRef.current = 0;
@@ -367,30 +321,7 @@ export function RoomView({
         entry.nonce === item.nonce ? { ...entry, error: undefined } : entry,
       ),
     );
-    void dispatchMessage(item.body, item.replyTo, item.nonce);
-  }
-
-  async function toggleReaction(message: MessageDto, key: string) {
-    const existing = message.reactions.find((reaction) => reaction.key === key);
-    setReactionTarget(null);
-    try {
-      if (realtime.status === 'online') {
-        const data = await realtime.send<{ message: MessageDto }>('reaction:set', {
-          messageId: message.id,
-          key,
-          enabled: !existing?.mine,
-        });
-        setMessages((current) => mergeMessages(current, [data.message]));
-      } else {
-        const updated = await apiFetch<MessageDto>(`/messages/${message.id}/reactions`, {
-          method: 'POST',
-          body: JSON.stringify({ key, enabled: !existing?.mine }),
-        });
-        setMessages((current) => mergeMessages(current, [updated]));
-      }
-    } catch (error) {
-      toast.error(errorMessage(error));
-    }
+    void dispatchMessage(item.body, item.nonce);
   }
 
   async function saveEdit() {
@@ -438,30 +369,6 @@ export function RoomView({
       toast.error(errorMessage(error));
     } finally {
       setDeleting(false);
-    }
-  }
-
-  async function submitReport() {
-    if (!reportTarget) return;
-    setReporting(true);
-    try {
-      await apiFetch('/reports', {
-        method: 'POST',
-        body: JSON.stringify({
-          hubId: hub.id,
-          targetType: 'message',
-          targetId: reportTarget.id,
-          reason: reportReason,
-          details: reportDetails.trim() || undefined,
-        }),
-      });
-      toast.success('Report submitted. Hub moderators can review it.');
-      setReportTarget(null);
-      setReportDetails('');
-    } catch (error) {
-      toast.error(errorMessage(error));
-    } finally {
-      setReporting(false);
     }
   }
 
@@ -579,16 +486,6 @@ export function RoomView({
                       </p>
                     ) : null}
 
-                    {message.replyTo ? (
-                      <p className="mb-1 flex items-center gap-1.5 truncate border-l-2 border-line/50 pl-2 text-caption text-muted">
-                        <Reply className="size-3 shrink-0" aria-hidden="true" />
-                        <span className="font-medium text-ink-secondary">{message.replyTo.authorName}</span>
-                        <span className="truncate">
-                          {message.replyTo.deleted ? 'message deleted' : message.replyTo.body}
-                        </span>
-                      </p>
-                    ) : null}
-
                     {editing?.id === message.id ? (
                       <div className="flex flex-col gap-2">
                         <textarea
@@ -630,86 +527,10 @@ export function RoomView({
                         ) : null}
                       </div>
                     )}
-
-                    {message.reactions.length > 0 ? (
-                      <ul className="mt-1.5 flex flex-wrap gap-1" aria-label="Reactions">
-                        {message.reactions.map((reaction) => (
-                          <li key={reaction.key}>
-                            <button
-                              type="button"
-                              onClick={() => void toggleReaction(message, reaction.key)}
-                              disabled={!permissions.react}
-                              aria-pressed={reaction.mine}
-                              aria-label={`${reaction.key} ${reaction.count}${reaction.mine ? ', including you' : ''}`}
-                              className={cn(
-                                'tabular flex items-center gap-1 rounded-pill border px-2 py-0.5 text-caption transition-colors',
-                                reaction.mine
-                                  ? 'border-focus bg-raised text-ink'
-                                  : 'border-line/40 bg-surface text-ink-secondary hover:bg-hover',
-                              )}
-                            >
-                              <span aria-hidden="true">{reaction.key}</span>
-                              <span aria-hidden="true">{reaction.count}</span>
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-
-                    {reactionTarget === message.id ? (
-                      <div className="mt-1.5 flex items-center gap-1 rounded-sm border border-line/40 bg-surface p-1">
-                        {QUICK_REACTIONS.map((key) => (
-                          <button
-                            key={key}
-                            type="button"
-                            onClick={() => void toggleReaction(message, key)}
-                            className="rounded-xs px-1.5 py-1 text-meta hover:bg-hover"
-                            aria-label={`React with ${key}`}
-                          >
-                            {key}
-                          </button>
-                        ))}
-                        <Button
-                          variant="quiet"
-                          size="icon"
-                          className="size-7"
-                          onClick={() => setReactionTarget(null)}
-                          aria-label="Close reaction picker"
-                        >
-                          <X className="size-3.5" />
-                        </Button>
-                      </div>
-                    ) : null}
                   </div>
 
-                  {!message.deletedAt ? (
+                  {!message.deletedAt && (canEdit || canDelete) ? (
                     <div className="absolute right-2 top-0 hidden items-center gap-0.5 rounded-sm border border-line/40 bg-surface px-0.5 py-0.5 shadow-raised group-focus-within:flex group-hover:flex">
-                      {permissions.react ? (
-                        <Button
-                          variant="quiet"
-                          size="icon"
-                          className="size-7"
-                          onClick={() => setReactionTarget(message.id)}
-                          aria-label={`Add reaction to ${message.author.displayName}'s message`}
-                        >
-                          <SmilePlus className="size-3.5" />
-                        </Button>
-                      ) : null}
-                      {permissions.send ? (
-                        <Button
-                          variant="quiet"
-                          size="icon"
-                          className="size-7"
-                          onClick={() => {
-                            setReplyTo(message);
-                            setEditing(null);
-                            textareaRef.current?.focus();
-                          }}
-                          aria-label={`Reply to ${message.author.displayName}`}
-                        >
-                          <Reply className="size-3.5" />
-                        </Button>
-                      ) : null}
                       {canEdit ? (
                         <Button
                           variant="quiet"
@@ -735,17 +556,6 @@ export function RoomView({
                           <Trash2 className="size-3.5" />
                         </Button>
                       ) : null}
-                      {permissions.report && !mine ? (
-                        <Button
-                          variant="quiet"
-                          size="icon"
-                          className="size-7"
-                          onClick={() => setReportTarget(message)}
-                          aria-label={`Report ${message.author.displayName}'s message`}
-                        >
-                          <TriangleAlert className="size-3.5" />
-                        </Button>
-                      ) : null}
                     </div>
                   ) : null}
                 </article>
@@ -764,11 +574,6 @@ export function RoomView({
                     <span className="text-meta font-semibold">{me.displayName}</span>
                     <span className="text-caption text-muted">sending…</span>
                   </p>
-                  {item.replyTo ? (
-                    <p className="mb-1 border-l-2 border-line/50 pl-2 text-caption text-muted">
-                      Replying to {item.replyTo.author.displayName}
-                    </p>
-                  ) : null}
                   <p className="pretty-text whitespace-pre-wrap text-body text-ink-secondary">{item.body}</p>
                   {item.error ? (
                     <div role="alert" className="mt-1 flex flex-wrap items-center gap-2 text-caption text-danger">
@@ -822,24 +627,6 @@ export function RoomView({
       </div>
 
       <div className="border-t border-line/30 bg-sidebar/60 p-3">
-        {timeoutActive ? (
-          <p role="status" className="mb-2 rounded-sm border border-warning/50 bg-warning/10 px-3 py-2 text-meta text-warning">
-            You are timed out in this Hub until {new Date(timeoutUntil as string).toLocaleString()}.
-          </p>
-        ) : null}
-
-        {replyTo ? (
-          <div className="mb-2 flex items-center justify-between gap-2 rounded-sm border border-line/40 bg-surface px-3 py-1.5 text-caption">
-            <span className="truncate">
-              Replying to <span className="font-medium">{replyTo.author.displayName}</span>:{' '}
-              <span className="text-muted">{replyTo.body.slice(0, 120)}</span>
-            </span>
-            <Button variant="quiet" size="icon" className="size-7" onClick={() => setReplyTo(null)} aria-label="Cancel reply">
-              <X className="size-3.5" />
-            </Button>
-          </div>
-        ) : null}
-
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -860,17 +647,12 @@ export function RoomView({
                 event.preventDefault();
                 void sendMessage();
               }
-              if (event.key === 'Escape' && replyTo) setReplyTo(null);
             }}
             rows={1}
             maxLength={4000}
             disabled={!canSend}
             placeholder={
-              canSend
-                ? `Message #${room.name}`
-                : permissions.send
-                  ? 'You cannot send while timed out.'
-                  : 'Your role is read-only in this room.'
+              canSend ? `Message #${room.name}` : 'Your role is read-only in this room.'
             }
             className="scroll-contained min-h-11 max-h-40 flex-1 resize-none rounded-sm border border-line/45 bg-canvas px-3 py-2 text-body placeholder:text-muted focus-visible:border-focus disabled:opacity-60"
           />
@@ -900,52 +682,6 @@ export function RoomView({
         confirmLabel="Delete message"
         loading={deleting}
       />
-
-      <Dialog
-        open={Boolean(reportTarget)}
-        onClose={() => setReportTarget(null)}
-        title="Report a message"
-        description="Hub moderators review reports. False reports can affect your standing."
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setReportTarget(null)} disabled={reporting}>
-              Cancel
-            </Button>
-            <Button onClick={() => void submitReport()} loading={reporting}>
-              Submit report
-            </Button>
-          </>
-        }
-      >
-        <div className="flex flex-col gap-4">
-          <SelectField
-            id="report-reason"
-            label="Reason"
-            value={reportReason}
-            onChange={(event) => setReportReason(event.target.value)}
-          >
-            <option value="spam">Spam</option>
-            <option value="harassment">Harassment</option>
-            <option value="hate">Hate</option>
-            <option value="nsfw">Explicit content</option>
-            <option value="other">Other</option>
-          </SelectField>
-          <TextAreaField
-            id="report-details"
-            label="Details"
-            hint="Optional, 1000 characters"
-            maxLength={1000}
-            value={reportDetails}
-            onChange={(event) => setReportDetails(event.target.value)}
-          />
-          {reportTarget ? (
-            <blockquote className="rounded-sm border border-line/40 bg-canvas px-3 py-2 text-meta text-muted">
-              <span className="font-medium text-ink-secondary">{reportTarget.author.displayName}: </span>
-              {reportTarget.body.slice(0, 200)}
-            </blockquote>
-          ) : null}
-        </div>
-      </Dialog>
     </section>
   );
 }

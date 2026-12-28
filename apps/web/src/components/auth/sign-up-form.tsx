@@ -7,7 +7,7 @@ import { apiFetch, ApiError } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { Field, FormError } from '@/components/ui/field';
 
-export function SignUpForm() {
+export function SignUpForm({ next }: { next?: string }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +30,7 @@ export function SignUpForm() {
           password: String(data.get('password') ?? ''),
         }),
       });
-      router.push('/home');
+      router.push(next && next.startsWith('/') ? next : '/home');
       router.refresh();
     } catch (caught) {
       if (caught instanceof ApiError) {

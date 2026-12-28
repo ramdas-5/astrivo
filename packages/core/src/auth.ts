@@ -1,11 +1,10 @@
-import { and, desc, eq, gt, isNull, ne, or } from 'drizzle-orm';
+import { and, eq, gt, isNull, ne, or } from 'drizzle-orm';
 import {
   type Database,
   authSessions,
   userPreferences,
   userProfiles,
   users,
-  verificationTokens,
 } from '@astrivo/database';
 import { colorForId, type MeDto } from '@astrivo/contracts';
 import {
@@ -16,8 +15,7 @@ import {
   verifyPassword,
 } from '@astrivo/security';
 import { conflict, forbidden, notFound, unauthorized, validation } from './errors';
-import { appUrl, authPepper, isProduction, sessionTtlDays } from './env';
-import { queueEmail } from './mail';
+import { authPepper, sessionTtlDays } from './env';
 
 export interface AuthUser {
   id: string;
@@ -25,7 +23,6 @@ export interface AuthUser {
   username: string;
   displayName: string;
   avatarColor: string;
-  emailVerified: boolean;
   status: 'active' | 'suspended' | 'deleted';
 }
 
@@ -89,7 +86,6 @@ export async function getSessionByToken(db: Database, token: string): Promise<Au
       username: users.username,
       displayName: users.displayName,
       avatarColor: users.avatarColor,
-      emailVerifiedAt: users.emailVerifiedAt,
       status: users.status,
     })
     .from(authSessions)
@@ -122,7 +118,6 @@ export async function getSessionByToken(db: Database, token: string): Promise<Au
       username: row.username,
       displayName: row.displayName,
       avatarColor: row.avatarColor,
-      emailVerified: true,
       status: row.status,
     },
   };
@@ -133,21 +128,6 @@ export async function revokeSessionByToken(db: Database, token: string): Promise
     .update(authSessions)
     .set({ revokedAt: new Date() })
     .where(and(eq(authSessions.tokenHash, hashToken(token)), isNull(authSessions.revokedAt)));
-}
-
-export async function revokeSession(db: Database, userId: string, sessionId: string): Promise<void> {
-  const result = await db
-    .update(authSessions)
-    .set({ revokedAt: new Date() })
-    .where(
-      and(
-        eq(authSessions.id, sessionId),
-        eq(authSessions.userId, userId),
-        isNull(authSessions.revokedAt),
-      ),
-    )
-    .returning({ id: authSessions.id });
-  if (result.length === 0) throw notFound('That session could not be found.');
 }
 
 export async function revokeAllSessions(
@@ -163,54 +143,6 @@ export async function revokeAllSessions(
     .where(and(...conditions));
 }
 
-export async function listSessions(db: Database, userId: string) {
-  return db
-    .select({
-      id: authSessions.id,
-      userAgent: authSessions.userAgent,
-      createdAt: authSessions.createdAt,
-      lastSeenAt: authSessions.lastSeenAt,
-      expiresAt: authSessions.expiresAt,
-    })
-    .from(authSessions)
-    .where(
-      and(
-        eq(authSessions.userId, userId),
-        isNull(authSessions.revokedAt),
-        gt(authSessions.expiresAt, new Date()),
-      ),
-    )
-    .orderBy(desc(authSessions.lastSeenAt));
-}
-
-async function issueVerificationToken(
-  db: Database,
-  userId: string,
-  identifier: string,
-  purpose: 'verify_email' | 'reset_password',
-  ttlMs: number,
-): Promise<string> {
-  await db
-    .update(verificationTokens)
-    .set({ usedAt: new Date() })
-    .where(
-      and(
-        eq(verificationTokens.userId, userId),
-        eq(verificationTokens.purpose, purpose),
-        isNull(verificationTokens.usedAt),
-      ),
-    );
-  const token = generateToken(24);
-  await db.insert(verificationTokens).values({
-    userId,
-    purpose,
-    tokenHash: hashToken(token),
-    identifier,
-    expiresAt: new Date(Date.now() + ttlMs),
-  });
-  return token;
-}
-
 export interface RegisterInput {
   email: string;
   username: string;
@@ -218,22 +150,18 @@ export interface RegisterInput {
   password: string;
 }
 
-export interface RegisterResult {
+export interface AuthResult {
   user: AuthUser;
   token: string;
   sessionId: string;
   expiresAt: Date;
-  /** True when the verification link is only visible in the development outbox. */
-  verificationPending: boolean;
-  /** Development-only convenience link. Never returned in production. */
-  devVerificationUrl?: string;
 }
 
 export async function registerUser(
   db: Database,
   input: RegisterInput,
   meta: SessionMeta = {},
-): Promise<RegisterResult> {
+): Promise<AuthResult> {
   const emailNormalized = normalizeEmail(input.email);
   const usernameNormalized = normalizeUsername(input.username);
 
@@ -265,7 +193,6 @@ export async function registerUser(
         displayName: input.displayName.trim(),
         passwordHash,
         avatarColor: colorForId(usernameNormalized),
-        emailVerifiedAt: new Date(),
       })
       .returning({ id: users.id });
     if (!user) throw new Error('Failed to create account');
@@ -285,13 +212,11 @@ export async function registerUser(
       username: input.username.trim(),
       displayName: input.displayName.trim(),
       avatarColor: colorForId(usernameNormalized),
-      emailVerified: true,
       status: 'active',
     },
     token: session.token,
     sessionId: session.sessionId,
     expiresAt: session.expiresAt,
-    verificationPending: false,
   };
 }
 
@@ -305,7 +230,7 @@ export async function loginUser(
   identifier: string,
   password: string,
   meta: SessionMeta = {},
-): Promise<RegisterResult> {
+): Promise<AuthResult> {
   const normalized = identifier.trim().toLowerCase();
   const [user] = await db
     .select()
@@ -333,86 +258,12 @@ export async function loginUser(
       username: user.username,
       displayName: user.displayName,
       avatarColor: user.avatarColor,
-      emailVerified: true,
       status: user.status,
     },
     token: session.token,
     sessionId: session.sessionId,
     expiresAt: session.expiresAt,
-    verificationPending: false,
   };
-}
-
-export async function verifyEmailToken(_db: Database, _token: string): Promise<boolean> {
-  return true;
-}
-
-export async function resendVerificationEmail(
-  _db: Database,
-  _userId: string,
-): Promise<{ sent: boolean; alreadyVerified: boolean; devVerificationUrl?: string }> {
-  return { sent: false, alreadyVerified: true };
-}
-
-export async function requestPasswordReset(
-  db: Database,
-  email: string,
-): Promise<{ devResetUrl?: string }> {
-  const [user] = await db
-    .select({ id: users.id, email: users.email })
-    .from(users)
-    .where(and(eq(users.emailNormalized, normalizeEmail(email)), isNull(users.deletedAt)))
-    .limit(1);
-
-  // Generic response: never reveal whether an account exists.
-  if (!user) return {};
-
-  const token = await issueVerificationToken(db, user.id, user.email, 'reset_password', HOUR);
-  const url = `${appUrl()}/reset-password?token=${token}`;
-  const queued = await queueEmail(db, {
-    to: user.email,
-    subject: 'Reset your Astrivo password',
-    text: `A password reset was requested for your Astrivo account.\n\nChoose a new password:\n${url}\n\nThis link expires in one hour. If you did not request this, you can ignore it.`,
-  });
-  return queued.devPreview && !isProduction() ? { devResetUrl: url } : {};
-}
-
-export async function resetPasswordWithToken(
-  db: Database,
-  token: string,
-  newPassword: string,
-): Promise<string> {
-  const [row] = await db
-    .select({ id: verificationTokens.id, userId: verificationTokens.userId })
-    .from(verificationTokens)
-    .where(
-      and(
-        eq(verificationTokens.tokenHash, hashToken(token)),
-        eq(verificationTokens.purpose, 'reset_password'),
-        isNull(verificationTokens.usedAt),
-        gt(verificationTokens.expiresAt, new Date()),
-      ),
-    )
-    .limit(1);
-
-  if (!row) throw validation('That reset link is invalid or has expired. Request a new one.');
-
-  const passwordHash = await hashPassword(newPassword);
-  await db.transaction(async (tx) => {
-    await tx
-      .update(verificationTokens)
-      .set({ usedAt: new Date() })
-      .where(eq(verificationTokens.id, row.id));
-    await tx
-      .update(users)
-      .set({ passwordHash, updatedAt: new Date() })
-      .where(eq(users.id, row.userId));
-    await tx
-      .update(authSessions)
-      .set({ revokedAt: new Date() })
-      .where(and(eq(authSessions.userId, row.userId), isNull(authSessions.revokedAt)));
-  });
-  return row.userId;
 }
 
 export async function changePassword(
@@ -443,16 +294,13 @@ export async function getMe(db: Database, userId: string): Promise<MeDto> {
       username: users.username,
       displayName: users.displayName,
       avatarColor: users.avatarColor,
-      emailVerifiedAt: users.emailVerifiedAt,
       bio: userProfiles.bio,
       pronouns: userProfiles.pronouns,
       location: userProfiles.location,
       links: userProfiles.links,
       theme: userPreferences.theme,
-      presenceVisibility: userPreferences.presenceVisibility,
       reducedMotion: userPreferences.reducedMotion,
       messageDensity: userPreferences.messageDensity,
-      dmPrivacy: userPreferences.dmPrivacy,
     })
     .from(users)
     .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
@@ -468,54 +316,14 @@ export async function getMe(db: Database, userId: string): Promise<MeDto> {
     username: row.username,
     displayName: row.displayName,
     color: row.avatarColor,
-    emailVerified: Boolean(row.emailVerifiedAt),
     bio: row.bio ?? null,
     pronouns: row.pronouns ?? null,
     location: row.location ?? null,
     links: row.links ?? [],
     preferences: {
       theme: row.theme ?? 'dark',
-      presenceVisibility: row.presenceVisibility ?? 'online',
       reducedMotion: row.reducedMotion ?? false,
       messageDensity: row.messageDensity ?? 'comfortable',
-      dmPrivacy: row.dmPrivacy ?? 'shared_hubs',
     },
   };
-}
-
-export async function deleteAccount(
-  db: Database,
-  userId: string,
-  password: string,
-): Promise<void> {
-  const [user] = await db
-    .select({ passwordHash: users.passwordHash })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1);
-  if (!user) throw notFound('Account not found.');
-  const valid = await verifyPassword(password, user.passwordHash);
-  if (!valid) throw validation('Enter your current password to confirm deletion.');
-
-  const anonymized = `deleted-${userId.slice(0, 8)}`;
-  await db.transaction(async (tx) => {
-    await tx
-      .update(users)
-      .set({
-        status: 'deleted',
-        deletedAt: new Date(),
-        email: `${anonymized}@deleted.invalid`,
-        emailNormalized: `${anonymized}@deleted.invalid`,
-        username: anonymized,
-        usernameNormalized: anonymized,
-        displayName: 'Former member',
-        passwordHash: await hashPassword(generateToken(24)),
-        updatedAt: new Date(),
-      })
-      .where(eq(users.id, userId));
-    await tx
-      .update(authSessions)
-      .set({ revokedAt: new Date() })
-      .where(and(eq(authSessions.userId, userId), isNull(authSessions.revokedAt)));
-  });
 }

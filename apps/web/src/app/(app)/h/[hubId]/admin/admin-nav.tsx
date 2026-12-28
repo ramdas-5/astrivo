@@ -4,22 +4,16 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
-  Palette,
   Hash,
   ShieldCheck,
   UsersRound,
   UserPlus,
-  ShieldAlert,
-  FileText,
-  BarChart2,
-  Plug,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export function AdminNav({
   hubId,
   permissions,
-  isOwner,
 }: {
   hubId: string;
   permissions: {
@@ -27,25 +21,17 @@ export function AdminNav({
     manageRooms: boolean;
     manageRoles: boolean;
     manageMembers: boolean;
-    moderation: boolean;
-    audit: boolean;
     invites: boolean;
   };
-  isOwner: boolean;
 }) {
   const pathname = usePathname();
 
   const links = [
     { href: `/h/${hubId}/admin`, label: 'Overview', icon: LayoutDashboard, show: true, exact: true },
-    { href: `/h/${hubId}/admin/appearance`, label: 'Appearance', icon: Palette, show: permissions.manageHub },
     { href: `/h/${hubId}/admin/rooms`, label: 'Rooms & Categories', icon: Hash, show: permissions.manageRooms },
     { href: `/h/${hubId}/admin/roles`, label: 'Roles & Permissions', icon: ShieldCheck, show: permissions.manageRoles },
     { href: `/h/${hubId}/admin/members`, label: 'Members', icon: UsersRound, show: permissions.manageMembers },
     { href: `/h/${hubId}/admin/invites`, label: 'Invitations', icon: UserPlus, show: permissions.invites },
-    { href: `/h/${hubId}/admin/moderation`, label: 'Moderation Queue', icon: ShieldAlert, show: permissions.moderation },
-    { href: `/h/${hubId}/admin/audit`, label: 'Audit Logs', icon: FileText, show: permissions.audit },
-    { href: `/h/${hubId}/admin/analytics`, label: 'Analytics', icon: BarChart2, show: permissions.manageHub },
-    { href: `/h/${hubId}/admin/integrations`, label: 'Integrations', icon: Plug, show: isOwner },
   ];
 
   return (

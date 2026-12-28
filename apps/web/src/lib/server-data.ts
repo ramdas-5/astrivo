@@ -2,13 +2,10 @@ import { cache } from 'react';
 import { requireSession } from '@/lib/session';
 import {
   AppError,
-  countUnseenNotifications,
-  featureFlags,
   getHubMemberCount,
   getHubOverview,
   getMe,
   getRoomNavigation,
-  listConversations,
   listHubs,
   type HubAccess,
 } from '@astrivo/core';
@@ -17,26 +14,17 @@ import { getDb } from '@astrivo/database';
 
 /**
  * Request-scoped app chrome. The layout and any page that also needs the
- * viewer's Hubs or conversations share one set of queries.
+ * viewer's Hubs share one set of queries.
  */
 export const loadAppShell = cache(async (nextPath?: string) => {
   const session = await requireSession(nextPath);
   const db = getDb();
-  const [me, hubs, conversations, unseen] = await Promise.all([
+  const [me, hubs] = await Promise.all([
     getMe(db, session.user.id),
     listHubs(db, session.user.id),
-    featureFlags().dm ? listConversations(db, session.user.id) : Promise.resolve([]),
-    countUnseenNotifications(db, session.user.id),
   ]);
 
-  return {
-    session,
-    me,
-    hubs,
-    conversations,
-    unseen,
-    flags: featureFlags(),
-  };
+  return { session, me, hubs };
 });
 
 export type AppShellData = Awaited<ReturnType<typeof loadAppShell>>;
@@ -62,9 +50,6 @@ export interface HubShellData {
     manageRoles: boolean;
     manageMembers: boolean;
     viewMembers: boolean;
-    viewAudit: boolean;
-    viewModeration: boolean;
-    viewReports: boolean;
   };
 }
 
@@ -101,9 +86,6 @@ export const loadHubShell = cache(async (hubId: string): Promise<HubShellResult>
           manageRoles: hasPermission('hub.roles.manage', subject),
           manageMembers: hasPermission('hub.members.manage', subject),
           viewMembers: hasPermission('hub.members.view', subject),
-          viewAudit: hasPermission('hub.audit.view', subject),
-          viewModeration: hasPermission('moderation.view', subject),
-          viewReports: hasPermission('moderation.view', subject),
         },
       },
     };

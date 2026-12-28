@@ -9,41 +9,27 @@ import {
   deleteRoomMessage,
   editRoomMessage,
   encodeCursor,
-  getConversation,
   getRoomAccess,
   getSessionByToken,
-  loadConversationMessageDto,
   loadMessageDtos,
   logger,
-  markConversationRead,
   markOutboxPublished,
   markRoomRead,
   requireRoomPermission,
-  sendConversationMessage,
-  setMessageReaction,
   unpublishedOutbox,
   type AuthUser,
 } from '@astrivo/core';
 import { getPool, getDb } from '@astrivo/database';
 import { allowedOrigins, cookieName, PORT } from './config';
 
-interface PresenceState {
-  userId: string;
-  state: 'online' | 'away' | 'invisible';
-}
-
 interface SocketState {
   user: AuthUser;
   sessionId: string;
   token: string;
   rooms: Set<string>;
-  conversations: Set<string>;
-  presence: PresenceState['state'];
   eventWindow: { count: number; resetAt: number };
   messageWindow: { count: number; resetAt: number };
 }
-
-const presence = new Map<string, PresenceState['state']>();
 
 function parseCookie(header: string | undefined, name: string): string | null {
   if (!header) return null;
@@ -105,8 +91,6 @@ io.use(async (socket, next) => {
       sessionId: session.sessionId,
       token,
       rooms: new Set(),
-      conversations: new Set(),
-      presence: 'online',
       eventWindow: { count: 0, resetAt: Date.now() + 10_000 },
       messageWindow: { count: 0, resetAt: Date.now() + 10_000 },
     };
@@ -140,13 +124,11 @@ type Ack = (response: {
 
 io.on('connection', (socket: Socket) => {
   const state = socket.data.state as SocketState;
-  socket.join(`user:${state.user.id}`);
   socket.emit(
     'realtime:ready',
     envelope('realtime:ready', {
       userId: state.user.id,
       displayName: state.user.displayName,
-      presence: state.presence,
     }),
   );
 
@@ -171,18 +153,6 @@ io.on('connection', (socket: Socket) => {
           socket.emit(
             'subscription:revoked',
             envelope('subscription:revoked', { roomId, reason: 'permission' }),
-          );
-        }
-      }
-      for (const conversationId of [...state.conversations]) {
-        try {
-          await getConversation(getDb(), conversationId, state.user.id);
-        } catch {
-          state.conversations.delete(conversationId);
-          socket.leave(`conversation:${conversationId}`);
-          socket.emit(
-            'subscription:revoked',
-            envelope('subscription:revoked', { conversationId, reason: 'permission' }),
           );
         }
       }
@@ -279,7 +249,6 @@ io.on('connection', (socket: Socket) => {
             roomId: command.payload.roomId,
             clientNonce: command.payload.clientNonce,
             body: command.payload.body,
-            replyToId: command.payload.replyToId ?? null,
           });
           io.to(`room:${command.payload.roomId}`).emit(
             'message:created',
@@ -311,28 +280,6 @@ io.on('connection', (socket: Socket) => {
           respond({ requestId, ok: true, data: { message } });
           return;
         }
-        case 'reaction:set': {
-          const message = await setMessageReaction(
-            db,
-            command.payload.messageId,
-            state.user.id,
-            command.payload.key,
-            command.payload.enabled,
-          );
-          io.to(`room:${message.roomId}`).emit(
-            'reaction:changed',
-            envelope('reaction:changed', {
-              messageId: message.id,
-              roomId: message.roomId,
-              reactions: message.reactions.map((reaction) => ({
-                key: reaction.key,
-                count: reaction.count,
-              })),
-            }),
-          );
-          respond({ requestId, ok: true, data: { message } });
-          return;
-        }
         case 'typing:set': {
           const access = await getRoomAccess(db, command.payload.roomId, state.user.id);
           requireRoomPermission(access, 'message.read');
@@ -348,23 +295,6 @@ io.on('connection', (socket: Socket) => {
           respond({ requestId, ok: true, data: { accepted: true } });
           return;
         }
-        case 'presence:set': {
-          state.presence = command.payload.state;
-          presence.set(state.user.id, command.payload.state);
-          if (command.payload.state !== 'invisible') {
-            for (const roomId of state.rooms) {
-              io.to(`room:${roomId}`).emit(
-                'presence:changed',
-                envelope('presence:changed', {
-                  userId: state.user.id,
-                  state: command.payload.state,
-                }),
-              );
-            }
-          }
-          respond({ requestId, ok: true, data: { state: command.payload.state } });
-          return;
-        }
         case 'read:update': {
           await markRoomRead(db, command.payload.roomId, state.user.id, command.payload.messageSeq);
           io.to(`room:${command.payload.roomId}`).emit(
@@ -376,60 +306,6 @@ io.on('connection', (socket: Socket) => {
             }),
           );
           respond({ requestId, ok: true, data: { applied: true } });
-          return;
-        }
-        case 'conversation:subscribe': {
-          await getConversation(db, command.payload.conversationId, state.user.id);
-          state.conversations.add(command.payload.conversationId);
-          await socket.join(`conversation:${command.payload.conversationId}`);
-          respond({ requestId, ok: true, data: { conversationId: command.payload.conversationId } });
-          return;
-        }
-        case 'conversation:unsubscribe': {
-          state.conversations.delete(command.payload.conversationId);
-          await socket.leave(`conversation:${command.payload.conversationId}`);
-          respond({ requestId, ok: true, data: { conversationId: command.payload.conversationId } });
-          return;
-        }
-        case 'dm:create': {
-          if (rateLimited(state, 'message')) {
-            respond({
-              requestId,
-              ok: false,
-              error: { code: 'RATE_LIMITED', message: 'You are sending messages too quickly.' },
-            });
-            return;
-          }
-          const result = await sendConversationMessage(db, {
-            conversationId: command.payload.conversationId,
-            senderId: state.user.id,
-            clientNonce: command.payload.clientNonce,
-            body: command.payload.body,
-          });
-          io.to(`conversation:${command.payload.conversationId}`).emit(
-            'dm:created',
-            envelope('dm:created', result.message),
-          );
-          for (const recipient of result.recipientIds) {
-            io.to(`user:${recipient}`).emit(
-              'notification:created',
-              envelope('notification:created', {
-                type: 'dm',
-                conversationId: command.payload.conversationId,
-              }),
-            );
-          }
-          if (result.outboxId) await markOutboxPublished(db, result.outboxId);
-          respond({
-            requestId,
-            ok: true,
-            data: {
-              messageId: result.message.id,
-              clientNonce: command.payload.clientNonce,
-              duplicate: !result.created,
-              message: result.message,
-            },
-          });
           return;
         }
         default: {
@@ -447,8 +323,6 @@ io.on('connection', (socket: Socket) => {
 
   socket.on('disconnect', () => {
     clearInterval(revalidation);
-    const remaining = io.sockets.adapter.rooms.get(`user:${state.user.id}`)?.size ?? 0;
-    if (remaining === 0) presence.delete(state.user.id);
     // Closing a socket does not end a voice session: only an explicit leave,
     // moderation removal, or media-service disconnect does that. This avoids
     // dropping calls when a browser tab navigates.
@@ -472,7 +346,7 @@ async function fanOutOutbox(): Promise<void> {
             await markOutboxPublished(getDb(), row.id);
             continue;
           }
-          const [message] = await loadMessageDtos(getDb(), [payload.messageId], '00000000-0000-0000-0000-000000000000');
+          const [message] = await loadMessageDtos(getDb(), [payload.messageId]);
           if (message) {
             const eventName =
               row.eventType === 'message:created'
@@ -481,17 +355,6 @@ async function fanOutOutbox(): Promise<void> {
                   ? 'message:updated'
                   : 'message:deleted';
             io.to(`room:${payload.roomId}`).emit(eventName, envelope(eventName, message));
-          }
-        } else if (row.eventType === 'dm:created') {
-          const payload = row.payload as { conversationId?: string; messageId?: string };
-          if (payload.conversationId && payload.messageId) {
-            const message = await loadConversationMessageDto(getDb(), payload.messageId);
-            if (message) {
-              io.to(`conversation:${payload.conversationId}`).emit(
-                'dm:created',
-                envelope('dm:created', message),
-              );
-            }
           }
         }
         await markOutboxPublished(getDb(), row.id);

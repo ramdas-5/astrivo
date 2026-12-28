@@ -4,12 +4,6 @@ import { BrandMark, Wordmark } from '@/components/brand';
 import { buttonClass } from '@/components/ui/button';
 import { optionalSession } from '@/lib/session';
 
-const links = [
-  { href: '/features', label: 'Features' },
-  { href: '/discover', label: 'Discover' },
-  { href: '/help', label: 'Help' },
-];
-
 export default async function PublicLayout({ children }: { children: ReactNode }) {
   const session = await optionalSession();
 
@@ -21,17 +15,6 @@ export default async function PublicLayout({ children }: { children: ReactNode }
             <BrandMark size={24} className="text-accent" />
             <Wordmark />
           </Link>
-          <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
-            {links.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                className="rounded-sm px-3 py-2 text-meta text-ink-secondary transition-colors hover:bg-surface hover:text-ink"
-              >
-                {link.label}
-              </Link>
-            ))}
-          </nav>
           <div className="flex items-center gap-2">
             {session ? (
               <Link href="/home" className={buttonClass('primary', 'sm')}>
@@ -56,69 +39,20 @@ export default async function PublicLayout({ children }: { children: ReactNode }
       </main>
 
       <footer className="hairline-top mt-16 bg-rail/60">
-        <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-10 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
-          <div className="flex flex-col gap-3">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="flex flex-col gap-2">
             <Wordmark />
-            <p className="max-w-xs text-meta text-muted">
+            <p className="max-w-xs text-caption text-muted">
               Persistent conversations and live voices for communities that would rather stay in
               touch than keep up.
             </p>
           </div>
-          <FooterColumn
-            title="Product"
-            items={[
-              { href: '/features', label: 'Features' },
-              { href: '/discover', label: 'Discover Hubs' },
-              { href: '/status', label: 'Status' },
-            ]}
-          />
-          <FooterColumn
-            title="Account"
-            items={[
-              { href: '/sign-in', label: 'Sign in' },
-              { href: '/sign-up', label: 'Create account' },
-              { href: '/forgot-password', label: 'Reset password' },
-              { href: '/settings/profile', label: 'Settings' },
-            ]}
-          />
-          <FooterColumn
-            title="Resources"
-            items={[
-              { href: '/help', label: 'Help centre' },
-              { href: '/help#community', label: 'Community guidelines' },
-              { href: '/help#privacy', label: 'Privacy' },
-              { href: '/help#accessibility', label: 'Accessibility' },
-            ]}
-          />
-        </div>
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 pb-8 text-caption text-muted sm:px-6">
-          <p>© {new Date().getFullYear()} Astrivo. Built for real communities.</p>
-          <p>A Universe Where Chats and Voices Meet.</p>
+          <div className="flex flex-wrap gap-4 text-caption text-muted">
+            <p>© {new Date().getFullYear()} Astrivo.</p>
+            <p>A Universe Where Chats and Voices Meet.</p>
+          </div>
         </div>
       </footer>
-    </div>
-  );
-}
-
-function FooterColumn({
-  title,
-  items,
-}: {
-  title: string;
-  items: Array<{ href: string; label: string }>;
-}) {
-  return (
-    <div className="flex flex-col gap-2">
-      <h2 className="text-caption font-semibold uppercase tracking-wide text-muted">{title}</h2>
-      <ul className="flex flex-col gap-1.5">
-        {items.map((item) => (
-          <li key={`${title}-${item.label}`}>
-            <Link href={item.href} className="text-meta text-ink-secondary hover:text-ink hover:underline">
-              {item.label}
-            </Link>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

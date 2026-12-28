@@ -26,12 +26,7 @@ export default async function HubHomePage({ params }: { params: Promise<{ hubId:
                 {hub.name.slice(0, 2).toUpperCase()}
               </span>
               <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-page font-semibold">{hub.name}</h1>
-                  <Badge tone={hub.visibility === 'public' ? 'success' : 'neutral'}>
-                    {hub.visibility === 'public' ? 'Public Hub' : 'Private Hub'}
-                  </Badge>
-                </div>
+                <h1 className="text-page font-semibold">{hub.name}</h1>
                 <p className="mt-1 flex flex-wrap items-center gap-3 text-caption text-muted">
                   <span className="flex items-center gap-1">
                     <UsersRound className="size-3.5" aria-hidden="true" /> {memberCount}{' '}
@@ -162,7 +157,6 @@ export default async function HubHomePage({ params }: { params: Promise<{ hubId:
             <li>Invite members: {permissions.invite ? 'yes' : 'no'}</li>
             <li>Manage membership: {permissions.manageMembers ? 'yes' : 'no'}</li>
             <li>Manage roles: {permissions.manageRoles ? 'yes' : 'no'}</li>
-            <li>View audit log: {permissions.viewAudit ? 'yes' : 'no'}</li>
           </ul>
         </section>
       </div>

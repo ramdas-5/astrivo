@@ -10,7 +10,6 @@ import {
   Menu,
   Plus,
   Settings,
-  Shield,
   UserPlus,
   UsersRound,
   Volume2,
@@ -18,11 +17,11 @@ import {
 } from 'lucide-react';
 import type { CategoryDto } from '@astrivo/contracts';
 import { cn } from '@/lib/utils';
-import { Badge, CountBadge } from '@/components/ui/badge';
+import { CountBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
 interface HubSidebarProps {
-  hub: { id: string; name: string; description: string | null; visibility: 'private' | 'public' };
+  hub: { id: string; name: string; description: string | null };
   categories: CategoryDto[];
   memberCount: number;
   permissions: {
@@ -32,9 +31,6 @@ interface HubSidebarProps {
     manageRoles: boolean;
     manageMembers: boolean;
     viewMembers: boolean;
-    viewAudit: boolean;
-    viewModeration: boolean;
-    viewReports: boolean;
   };
 }
 
@@ -64,9 +60,6 @@ export function HubSidebar({ hub, categories, memberCount, permissions }: HubSid
             <span className="mt-0.5 flex items-center gap-2 text-caption text-muted">
               <UsersRound className="size-3.5" aria-hidden="true" />
               {memberCount} {memberCount === 1 ? 'member' : 'members'}
-              <Badge tone={hub.visibility === 'public' ? 'success' : 'neutral'}>
-                {hub.visibility === 'public' ? 'Public' : 'Private'}
-              </Badge>
             </span>
           </span>
         </Link>
@@ -168,14 +161,10 @@ export function HubSidebar({ hub, categories, memberCount, permissions }: HubSid
         {permissions.invite ? (
           <SideLink href={`/h/${hub.id}/invites`} icon={<UserPlus className="size-4" />} label="Invites" active={pathname.endsWith('/invites')} />
         ) : null}
-        {permissions.viewReports ? (
-          <SideLink href={`/h/${hub.id}/admin/moderation`} icon={<Shield className="size-4" />} label="Moderation" active={pathname.endsWith('/moderation')} />
-        ) : null}
         {permissions.manageHub ||
         permissions.manageRooms ||
         permissions.manageRoles ||
-        permissions.manageMembers ||
-        permissions.viewAudit ? (
+        permissions.manageMembers ? (
           <SideLink
             href={`/h/${hub.id}/admin`}
             icon={<Settings className="size-4" />}
@@ -183,12 +172,6 @@ export function HubSidebar({ hub, categories, memberCount, permissions }: HubSid
             active={pathname.startsWith(`/h/${hub.id}/admin`)}
           />
         ) : null}
-        <Link
-          href={`/search?hubId=${hub.id}`}
-          className="mt-1 rounded-sm px-2 py-1.5 text-caption text-muted hover:bg-hover hover:text-ink"
-        >
-          Search this Hub
-        </Link>
       </div>
     </>
   );

@@ -4,25 +4,15 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   User,
-  Shield,
   KeyRound,
-  Bell,
-  Eye,
   Sliders,
-  UserX,
-  FileText,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const navItems = [
   { href: '/settings/profile', label: 'Profile', icon: User },
   { href: '/settings/account', label: 'Account', icon: Sliders },
-  { href: '/settings/privacy', label: 'Privacy & Sessions', icon: Shield },
   { href: '/settings/password', label: 'Password', icon: KeyRound },
-  { href: '/settings/notifications', label: 'Notifications', icon: Bell },
-  { href: '/settings/accessibility', label: 'Accessibility', icon: Eye },
-  { href: '/settings/blocked', label: 'Blocked Users', icon: UserX },
-  { href: '/settings/data', label: 'Your Data & Privacy', icon: FileText },
 ];
 
 export function SettingsNav() {

@@ -18,7 +18,7 @@ const nextConfig: NextConfig = {
     '@astrivo/permissions',
     '@astrivo/security',
   ],
-  serverExternalPackages: ['pg', 'livekit-server-sdk', 'nodemailer'],
+  serverExternalPackages: ['pg', 'livekit-server-sdk'],
   experimental: {
     optimizePackageImports: ['lucide-react'],
   },

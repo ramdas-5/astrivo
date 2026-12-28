@@ -25,8 +25,6 @@ export default async function HubAdminLayout({
     manageRooms: hasPermission('room.manage', access.subject) || hasPermission('room.create', access.subject),
     manageRoles: hasPermission('hub.roles.manage', access.subject),
     manageMembers: hasPermission('hub.members.manage', access.subject),
-    moderation: hasPermission('moderation.action', access.subject) || hasPermission('moderation.view', access.subject),
-    audit: hasPermission('hub.audit.view', access.subject),
     invites: hasPermission('hub.invite', access.subject),
   };
 
@@ -40,12 +38,12 @@ export default async function HubAdminLayout({
       <div className="mb-6 flex flex-col gap-1 border-b border-line/30 pb-4">
         <h1 className="text-page font-bold tracking-tight text-ink">Hub Management</h1>
         <p className="text-meta text-muted">
-          Administration, roles, rooms, and moderation for {access.hub.name}.
+          Rooms, roles, members and invitations for {access.hub.name}.
         </p>
       </div>
 
       <div className="flex flex-col gap-8 md:flex-row md:items-start">
-        <AdminNav hubId={hubId} permissions={permissions} isOwner={access.isOwner} />
+        <AdminNav hubId={hubId} permissions={permissions} />
         <div className="min-w-0 flex-1">{children}</div>
       </div>
     </div>

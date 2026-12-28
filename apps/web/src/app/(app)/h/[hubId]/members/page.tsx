@@ -1,6 +1,5 @@
-import Link from 'next/link';
 import { UsersRound } from 'lucide-react';
-import { featureFlags, listMembers, listRoles } from '@astrivo/core';
+import { listMembers, listRoles } from '@astrivo/core';
 import { getDb } from '@astrivo/database';
 import { loadHubShell } from '@/lib/server-data';
 import { Avatar } from '@/components/ui/avatar';
@@ -43,9 +42,7 @@ export default async function MembersPage({ params }: { params: Promise<{ hubId:
                 <Avatar name={member.displayName} color={member.color} />
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 text-meta font-medium">
-                    <Link href={`/u/${member.username}`} className="hover:underline">
-                      {member.displayName}
-                    </Link>
+                    <span>{member.displayName}</span>
                     <span className="text-caption text-muted">@{member.username}</span>
                     {member.isOwner ? <Badge tone="accent">Owner</Badge> : null}
                   </p>
@@ -64,8 +61,6 @@ export default async function MembersPage({ params }: { params: Promise<{ hubId:
                   }))}
                   canManageMembers={shell.data.permissions.manageMembers}
                   canManageRoles={shell.data.permissions.manageRoles}
-                  isOwnerViewer={shell.data.isOwner}
-                  dmEnabled={featureFlags().dm && member.userId !== shell.data.session.user.id}
                 />
               </li>
             ))}

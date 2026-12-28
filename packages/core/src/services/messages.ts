@@ -1,40 +1,24 @@
-import { and, desc, eq, gt, inArray, isNull, lt, ne, notInArray, sql } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
+import { and, desc, eq, gt, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
 import {
-  hubMembers,
-  messageReactions,
   messageReads,
   messages,
-  notifications,
   outboxEvents,
-  rooms,
-  userBlocks,
   users,
   type Database,
 } from '@astrivo/database';
-import type { MessageDto, ReactionDto, ReplyPreviewDto } from '@astrivo/contracts';
+import type { MessageDto } from '@astrivo/contracts';
 import { hasPermission } from '@astrivo/permissions';
 import { conflict, forbidden, notFound, validation } from '../errors';
 import {
   getRoomAccess,
   requireRoomPermission,
-  timeoutActive,
   type RoomAccess,
 } from '../access';
 import { encodeCursor, decodeCursor } from '../cursor';
 import { recordAudit } from './audit';
 
-const MENTION_PATTERN = /@([a-zA-Z0-9_][a-zA-Z0-9_.-]{1,31})/g;
-
 function assertSendAllowed(access: RoomAccess): void {
   if (access.room.kind !== 'text') throw conflict('This room does not accept text messages.');
-  if (timeoutActive(access.hub)) {
-    throw forbidden('You are timed out in this Hub. Try again later.');
-  }
-}
-
-function truncate(value: string, length = 200): string {
-  return value.length > length ? `${value.slice(0, length)}…` : value;
 }
 
 interface MessageRowJoined {
@@ -49,24 +33,10 @@ interface MessageRowJoined {
   authorUsername: string;
   authorDisplayName: string;
   authorColor: string;
-  replyId: string | null;
-  replyBody: string | null;
-  replyDeletedAt: Date | null;
-  replyAuthorName: string | null;
 }
 
-function toDto(row: MessageRowJoined, reactions: ReactionDto[]): MessageDto {
+function toDto(row: MessageRowJoined): MessageDto {
   const deleted = Boolean(row.deletedAt);
-  const reply: ReplyPreviewDto | null =
-    row.replyId && row.replyAuthorName
-      ? {
-          id: row.replyId,
-          authorName: row.replyAuthorName,
-          body: row.replyDeletedAt ? '' : truncate(row.replyBody ?? ''),
-          deleted: Boolean(row.replyDeletedAt),
-        }
-      : null;
-
   return {
     id: row.id,
     seq: Number(row.seq),
@@ -81,20 +51,11 @@ function toDto(row: MessageRowJoined, reactions: ReactionDto[]): MessageDto {
     createdAt: row.createdAt.toISOString(),
     editedAt: row.editedAt?.toISOString() ?? null,
     deletedAt: row.deletedAt?.toISOString() ?? null,
-    replyTo: reply,
-    reactions,
   };
 }
 
-export async function loadMessageDtos(
-  db: Database,
-  ids: string[],
-  viewerId: string,
-): Promise<MessageDto[]> {
+export async function loadMessageDtos(db: Database, ids: string[]): Promise<MessageDto[]> {
   if (ids.length === 0) return [];
-
-  const replyMessage = alias(messages, 'reply_message');
-  const replyAuthor = alias(users, 'reply_author');
 
   const rows = await db
     .select({
@@ -109,41 +70,16 @@ export async function loadMessageDtos(
       authorUsername: users.username,
       authorDisplayName: users.displayName,
       authorColor: users.avatarColor,
-      replyId: replyMessage.id,
-      replyBody: replyMessage.body,
-      replyDeletedAt: replyMessage.deletedAt,
-      replyAuthorName: replyAuthor.displayName,
     })
     .from(messages)
     .innerJoin(users, eq(users.id, messages.authorId))
-    .leftJoin(replyMessage, eq(replyMessage.id, messages.replyToId))
-    .leftJoin(replyAuthor, eq(replyAuthor.id, replyMessage.authorId))
     .where(inArray(messages.id, ids));
-
-  const reactionRows = await db
-    .select({
-      messageId: messageReactions.messageId,
-      key: messageReactions.reactionKey,
-      count: sql<number>`count(*)::int`,
-      mine: sql<boolean>`bool_or(${messageReactions.userId} = ${viewerId})`,
-    })
-    .from(messageReactions)
-    .where(inArray(messageReactions.messageId, ids))
-    .groupBy(messageReactions.messageId, messageReactions.reactionKey)
-    .orderBy(messageReactions.reactionKey);
-
-  const reactionsByMessage = new Map<string, ReactionDto[]>();
-  for (const reaction of reactionRows) {
-    const list = reactionsByMessage.get(reaction.messageId) ?? [];
-    list.push({ key: reaction.key, count: Number(reaction.count), mine: Boolean(reaction.mine) });
-    reactionsByMessage.set(reaction.messageId, list);
-  }
 
   const byId = new Map(rows.map((row) => [row.id, row]));
   return ids
     .map((id) => byId.get(id))
     .filter((row): row is MessageRowJoined => Boolean(row))
-    .map((row) => toDto(row, reactionsByMessage.get(row.id) ?? []));
+    .map(toDto);
 }
 
 export interface CreateMessageParams {
@@ -151,14 +87,12 @@ export interface CreateMessageParams {
   roomId: string;
   clientNonce: string;
   body: string;
-  replyToId?: string | null;
 }
 
 export interface CreateMessageResult {
   message: MessageDto;
   created: boolean;
   outboxId: string | null;
-  mentionedUserIds: string[];
 }
 
 export async function createRoomMessage(
@@ -172,17 +106,6 @@ export async function createRoomMessage(
   const body = params.body.replace(/\u0000/g, '').trim();
   if (body.length === 0) throw validation('Write a message first.');
   if (body.length > 4000) throw validation('Messages are limited to 4000 characters.');
-
-  if (params.replyToId) {
-    const [reply] = await db
-      .select({ id: messages.id, roomId: messages.roomId })
-      .from(messages)
-      .where(eq(messages.id, params.replyToId))
-      .limit(1);
-    if (!reply || reply.roomId !== params.roomId) {
-      throw validation('The message you replied to is no longer available.');
-    }
-  }
 
   if (access.room.slowModeSeconds > 0) {
     const [last] = await db
@@ -208,7 +131,6 @@ export async function createRoomMessage(
         authorId: params.userId,
         clientNonce: params.clientNonce,
         body,
-        replyToId: params.replyToId ?? null,
       })
       .onConflictDoNothing()
       .returning({ id: messages.id });
@@ -226,7 +148,7 @@ export async function createRoomMessage(
         )
         .limit(1);
       if (!existing) throw new Error('Idempotent insert failed to resolve');
-      return { messageId: existing.id, created: false, outboxId: null, mentions: [] as string[] };
+      return { messageId: existing.id, created: false, outboxId: null };
     }
 
     const message = inserted[0];
@@ -242,71 +164,16 @@ export async function createRoomMessage(
       })
       .returning({ id: outboxEvents.id });
 
-    const mentioned: string[] = [];
-    const usernames = [...body.matchAll(MENTION_PATTERN)]
-      .map((match) => match[1]?.toLowerCase())
-      .filter((value): value is string => Boolean(value))
-      .slice(0, 10);
-
-    if (usernames.length > 0) {
-      const recipients = await tx
-        .select({ id: users.id, displayName: users.displayName })
-        .from(hubMembers)
-        .innerJoin(users, eq(users.id, hubMembers.userId))
-        .where(
-          and(
-            eq(hubMembers.hubId, access.hub.hub.id),
-            eq(hubMembers.membershipStatus, 'active'),
-            inArray(users.usernameNormalized, usernames),
-            ne(users.id, params.userId),
-          ),
-        );
-
-      const [room] = await tx
-        .select({ name: rooms.name })
-        .from(rooms)
-        .where(eq(rooms.id, params.roomId))
-        .limit(1);
-
-      const [author] = await tx
-        .select({ displayName: users.displayName })
-        .from(users)
-        .where(eq(users.id, params.userId))
-        .limit(1);
-
-      for (const recipient of recipients) {
-        await tx.insert(notifications).values({
-          userId: recipient.id,
-          type: 'mention',
-          data: {
-            hubId: access.hub.hub.id,
-            hubName: access.hub.hub.name,
-            roomId: params.roomId,
-            roomName: room?.name ?? '',
-            messageId: message.id,
-            authorName: author?.displayName ?? 'A member',
-          },
-        });
-        mentioned.push(recipient.id);
-      }
-    }
-
-    return {
-      messageId: message.id,
-      created: true,
-      outboxId: outbox?.id ?? null,
-      mentions: mentioned,
-    };
+    return { messageId: message.id, created: true, outboxId: outbox?.id ?? null };
   });
 
-  const [message] = await loadMessageDtos(db, [result.messageId], params.userId);
+  const [message] = await loadMessageDtos(db, [result.messageId]);
   if (!message) throw new Error('Failed to load persisted message');
 
   return {
     message,
     created: result.created,
     outboxId: result.outboxId,
-    mentionedUserIds: result.mentions,
   };
 }
 
@@ -333,18 +200,8 @@ export async function listRoomMessages(
     if (beforeSeq === null) throw validation('That message cursor is not valid.');
   }
 
-  const blocked = await db
-    .select({ blockedId: userBlocks.blockedId })
-    .from(userBlocks)
-    .where(eq(userBlocks.blockerId, params.userId));
-  const blockedIds = blocked.map((row) => row.blockedId);
-
   const conditions = [eq(messages.roomId, params.roomId)];
   if (beforeSeq !== null) conditions.push(lt(messages.seq, beforeSeq));
-  if (blockedIds.length > 0) conditions.push(notInArray(messages.authorId, blockedIds));
-
-  const replyMessage = alias(messages, 'reply_message');
-  const replyAuthor = alias(users, 'reply_author');
 
   const rows = await db
     .select({
@@ -359,45 +216,16 @@ export async function listRoomMessages(
       authorUsername: users.username,
       authorDisplayName: users.displayName,
       authorColor: users.avatarColor,
-      replyId: replyMessage.id,
-      replyBody: replyMessage.body,
-      replyDeletedAt: replyMessage.deletedAt,
-      replyAuthorName: replyAuthor.displayName,
     })
     .from(messages)
     .innerJoin(users, eq(users.id, messages.authorId))
-    .leftJoin(replyMessage, eq(replyMessage.id, messages.replyToId))
-    .leftJoin(replyAuthor, eq(replyAuthor.id, replyMessage.authorId))
     .where(and(...conditions))
     .orderBy(desc(messages.seq))
     .limit(limit + 1);
 
   const hasMore = rows.length > limit;
   const page = rows.slice(0, limit);
-  const ids = page.map((row) => row.id);
-  const reactionsRows = ids.length
-    ? await db
-        .select({
-          messageId: messageReactions.messageId,
-          key: messageReactions.reactionKey,
-          count: sql<number>`count(*)::int`,
-          mine: sql<boolean>`bool_or(${messageReactions.userId} = ${params.userId})`,
-        })
-        .from(messageReactions)
-        .where(inArray(messageReactions.messageId, ids))
-        .groupBy(messageReactions.messageId, messageReactions.reactionKey)
-    : [];
-
-  const reactionsByMessage = new Map<string, ReactionDto[]>();
-  for (const reaction of reactionsRows) {
-    const list = reactionsByMessage.get(reaction.messageId) ?? [];
-    list.push({ key: reaction.key, count: Number(reaction.count), mine: Boolean(reaction.mine) });
-    reactionsByMessage.set(reaction.messageId, list);
-  }
-
-  const pageMessages = page
-    .map((row) => toDto(row, reactionsByMessage.get(row.id) ?? []))
-    .reverse();
+  const pageMessages = page.map(toDto).reverse();
 
   const oldest = pageMessages[0];
   return {
@@ -459,7 +287,7 @@ export async function editRoomMessage(
     });
   });
 
-  const [dto] = await loadMessageDtos(db, [messageId], userId);
+  const [dto] = await loadMessageDtos(db, [messageId]);
   if (!dto) throw new Error('Failed to load updated message');
   return dto;
 }
@@ -501,44 +329,8 @@ export async function deleteRoomMessage(
     metadata: { roomId: row.roomId, moderation: canManage && row.authorId !== userId },
   });
 
-  const [dto] = await loadMessageDtos(db, [messageId], userId);
+  const [dto] = await loadMessageDtos(db, [messageId]);
   if (!dto) throw new Error('Failed to load deleted message');
-  return dto;
-}
-
-export async function setMessageReaction(
-  db: Database,
-  messageId: string,
-  userId: string,
-  key: string,
-  enabled: boolean,
-): Promise<MessageDto> {
-  const { row, access } = await loadMessageForAction(db, messageId, userId);
-  requireRoomPermission(access, 'message.react', 'You cannot react in this room.');
-  if (row.deletedAt) throw conflict('That message was deleted.');
-
-  const reactionKey = key.trim().slice(0, 32);
-  if (!reactionKey) throw validation('Choose a reaction.');
-
-  if (enabled) {
-    await db
-      .insert(messageReactions)
-      .values({ messageId, userId, reactionKey })
-      .onConflictDoNothing();
-  } else {
-    await db
-      .delete(messageReactions)
-      .where(
-        and(
-          eq(messageReactions.messageId, messageId),
-          eq(messageReactions.userId, userId),
-          eq(messageReactions.reactionKey, reactionKey),
-        ),
-      );
-  }
-
-  const [dto] = await loadMessageDtos(db, [messageId], userId);
-  if (!dto) throw new Error('Failed to load reaction state');
   return dto;
 }
 

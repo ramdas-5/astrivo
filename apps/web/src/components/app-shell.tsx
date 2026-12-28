@@ -3,26 +3,12 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import {
-  Bell,
-  Compass,
-  Home,
-  LogOut,
-  Menu as MenuIcon,
-  MessageCircle,
-  Plus,
-  Search,
-  Settings,
-  Shield,
-  UserRound,
-  X,
-} from 'lucide-react';
-import type { ConversationSummaryDto, HubSummaryDto, MeDto } from '@astrivo/contracts';
+import { Home, LogOut, Menu as MenuIcon, Plus, X } from 'lucide-react';
+import type { HubSummaryDto, MeDto } from '@astrivo/contracts';
 import { apiFetch } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import { BrandMark, Wordmark } from '@/components/brand';
 import { Avatar } from '@/components/ui/avatar';
-import { CountBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, MenuItem, MenuLink, MenuSeparator } from '@/components/ui/menu';
 import { useToast } from '@/components/ui/toast';
@@ -31,19 +17,13 @@ import { useRealtime } from '@/components/realtime/realtime-provider';
 export interface ShellProps {
   me: MeDto;
   hubs: HubSummaryDto[];
-  conversations: ConversationSummaryDto[];
-  unseen: number;
-  dmEnabled: boolean;
   children: ReactNode;
 }
 
-export function AppShell({ me, hubs, conversations, unseen, dmEnabled, children }: ShellProps) {
+export function AppShell({ me, hubs, children }: ShellProps) {
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const activeHubId = pathname.match(/^\/h\/([^/]+)/)?.[1] ?? null;
-  const totalDmUnread = conversations.reduce((sum, conversation) => sum + conversation.unreadCount, 0);
-  const realtime = useRealtime();
-  const unseenCount = Math.max(unseen, realtime.unseen);
 
   return (
     <div className="flex min-h-dvh flex-col bg-canvas md:flex-row">
@@ -56,34 +36,15 @@ export function AppShell({ me, hubs, conversations, unseen, dmEnabled, children 
           <BrandMark size={22} className="text-accent" />
           <span className="text-body-strong font-semibold">Astrivo</span>
         </Link>
-        <div className="flex items-center gap-1">
-          <Link
-            href="/search"
-            className="grid size-10 place-items-center rounded-sm text-ink-secondary hover:bg-hover hover:text-ink"
-            aria-label="Search"
-          >
-            <Search className="size-5" aria-hidden="true" />
-          </Link>
-          <Link
-            href="/notifications"
-            className="relative grid size-10 place-items-center rounded-sm text-ink-secondary hover:bg-hover hover:text-ink"
-            aria-label={`Notifications${unseenCount > 0 ? `, ${unseenCount} unread` : ''}`}
-          >
-            <Bell className="size-5" aria-hidden="true" />
-            {unseenCount > 0 ? (
-              <span className="absolute right-1 top-1 size-2 rounded-full bg-danger" aria-hidden="true" />
-            ) : null}
-          </Link>
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(true)}
-            aria-label="Open navigation"
-            aria-expanded={drawerOpen}
-            className="grid size-10 place-items-center rounded-sm text-ink-secondary hover:bg-hover hover:text-ink"
-          >
-            <MenuIcon className="size-5" aria-hidden="true" />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setDrawerOpen(true)}
+          aria-label="Open navigation"
+          aria-expanded={drawerOpen}
+          className="grid size-10 place-items-center rounded-sm text-ink-secondary hover:bg-hover hover:text-ink"
+        >
+          <MenuIcon className="size-5" aria-hidden="true" />
+        </button>
       </div>
 
       <aside className="hidden w-[72px] shrink-0 flex-col items-center gap-3 border-r border-line/25 bg-rail py-3 md:flex">
@@ -124,24 +85,6 @@ export function AppShell({ me, hubs, conversations, unseen, dmEnabled, children 
         </nav>
         <div className="flex flex-col items-center gap-1">
           <RailIcon href="/home" label="Home" icon={<Home className="size-5" />} active={pathname === '/home'} />
-          {dmEnabled ? (
-            <RailIcon
-              href="/messages"
-              label="Messages"
-              badge={totalDmUnread}
-              icon={<MessageCircle className="size-5" />}
-              active={pathname.startsWith('/messages')}
-            />
-          ) : null}
-          <RailIcon href="/discover" label="Discover" icon={<Compass className="size-5" />} active={pathname === '/discover'} />
-          <RailIcon
-            href="/notifications"
-            label="Notifications"
-            badge={unseenCount}
-            icon={<Bell className="size-5" />}
-            active={pathname === '/notifications'}
-          />
-          <RailIcon href="/search" label="Search" icon={<Search className="size-5" />} active={pathname === '/search'} />
           <DropdownMenu
             label="Your account"
             side="right"
@@ -213,14 +156,8 @@ export function AppShell({ me, hubs, conversations, unseen, dmEnabled, children 
               <p className="px-2 text-caption uppercase tracking-wide text-muted">Account</p>
               <ul className="mt-2 flex flex-col gap-1 text-meta">
                 <MobileLink href="/home" icon={<Home className="size-4" />} label="Home" close={() => setDrawerOpen(false)} />
-                {dmEnabled ? (
-                  <MobileLink href="/messages" icon={<MessageCircle className="size-4" />} label="Messages" close={() => setDrawerOpen(false)} />
-                ) : null}
-                <MobileLink href="/notifications" icon={<Bell className="size-4" />} label={`Notifications${unseenCount > 0 ? ` (${unseenCount})` : ''}`} close={() => setDrawerOpen(false)} />
-                <MobileLink href="/search" icon={<Search className="size-4" />} label="Search" close={() => setDrawerOpen(false)} />
-                <MobileLink href={`/u/${me.username}`} icon={<UserRound className="size-4" />} label="Your profile" close={() => setDrawerOpen(false)} />
-                <MobileLink href="/settings/profile" icon={<Settings className="size-4" />} label="Settings" close={() => setDrawerOpen(false)} />
-                <MobileLink href="/settings/privacy" icon={<Shield className="size-4" />} label="Privacy & devices" close={() => setDrawerOpen(false)} />
+                <MobileLink href="/settings/profile" icon={<Avatar name={me.displayName} color={me.color} size="sm" />} label="Profile settings" close={() => setDrawerOpen(false)} />
+                <MobileLink href="/settings/account" icon={<Avatar name={me.displayName} color={me.color} size="sm" />} label="Account settings" close={() => setDrawerOpen(false)} />
               </ul>
             </nav>
 
@@ -245,13 +182,11 @@ function RailIcon({
   href,
   label,
   icon,
-  badge = 0,
   active,
 }: {
   href: string;
   label: string;
   icon: ReactNode;
-  badge?: number;
   active?: boolean;
 }) {
   return (
@@ -266,11 +201,6 @@ function RailIcon({
       title={label}
     >
       {icon}
-      {badge > 0 ? (
-        <span className="absolute -right-0.5 -top-0.5">
-          <CountBadge count={badge} label={`${label} unread`} />
-        </span>
-      ) : null}
     </Link>
   );
 }
@@ -308,11 +238,8 @@ export function AccountMenuItems({ me, close }: { me: MeDto; close: () => void }
         <p className="truncate text-caption text-muted">@{me.username}</p>
       </div>
       <MenuSeparator />
-      <MenuLink href={`/u/${me.username}`}>View profile</MenuLink>
       <MenuLink href="/settings/profile">Profile settings</MenuLink>
       <MenuLink href="/settings/account">Account settings</MenuLink>
-      <MenuLink href="/settings/accessibility">Accessibility</MenuLink>
-      <MenuLink href="/settings/data">Your data</MenuLink>
       <MenuSeparator />
       <SignOutMenuItem />
     </>

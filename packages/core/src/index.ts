@@ -6,7 +6,6 @@ export * from './auth';
 export * from './cursor';
 export * from './logger';
 export * from './rate-limit';
-export * from './mail';
 
 export * from './services/audit';
 export * from './services/hubs';
@@ -15,9 +14,5 @@ export * from './services/messages';
 export * from './services/invites';
 export * from './services/roles';
 export * from './services/members';
-export * from './services/moderation';
 export * from './services/media';
 export * from './services/users';
-export * from './services/search';
-export * from './services/notifications';
-export * from './services/dms';

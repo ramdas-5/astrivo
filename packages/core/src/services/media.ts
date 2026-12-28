@@ -5,7 +5,7 @@ import { hasPermission } from '@astrivo/permissions';
 import { AccessToken, RoomServiceClient, TrackSource } from 'livekit-server-sdk';
 import { livekitConfig } from '../env';
 import { AppError, conflict, forbidden } from '../errors';
-import { getRoomAccess, requireRoomPermission, timeoutActive } from '../access';
+import { getRoomAccess, requireRoomPermission } from '../access';
 
 export interface MediaTokenInput {
   roomId: string;
@@ -23,7 +23,7 @@ const TOKEN_TTL_SECONDS = 15 * 60;
 /**
  * Issues a least-privilege LiveKit join token.
  *
- * Every request re-checks membership, room permission, bans and timeouts; the
+ * Every request re-checks membership, room permission and bans; the
  * client can neither request nor receive more publish rights than its role
  * holds. When LiveKit is not configured this fails explicitly instead of
  * pretending a call is available.
@@ -48,7 +48,6 @@ export async function issueMediaToken(
     throw conflict('That room is not a voice room.');
   }
   if (access.hub.isBanned) throw forbidden('You are banned from this Hub.');
-  if (timeoutActive(access.hub)) throw forbidden('You are timed out in this Hub.');
 
   const context = { overrides: access.overrides };
   const canSpeak = hasPermission('voice.speak', access.hub.subject, context);

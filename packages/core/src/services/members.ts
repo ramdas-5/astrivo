@@ -3,10 +3,7 @@ import {
   hubBans,
   hubMembers,
   hubRoles,
-  hubTimeouts,
-  hubs,
   memberRoles,
-  moderationActions,
   users,
   type Database,
 } from '@astrivo/database';
@@ -100,13 +97,6 @@ export async function kickMember(
     await tx
       .delete(memberRoles)
       .where(and(eq(memberRoles.hubId, hubId), eq(memberRoles.userId, targetUserId)));
-    await tx.insert(moderationActions).values({
-      actorId,
-      hubId,
-      targetUserId,
-      action: 'kick',
-      reason: reason ?? null,
-    });
     await recordAudit(tx as unknown as Database, {
       actorId,
       hubId,
@@ -125,14 +115,12 @@ export async function banMember(
   hubId: string,
   targetUserId: string,
   actorId: string,
-  options: { reason?: string; durationHours?: number } = {},
+  options: { reason?: string } = {},
 ): Promise<void> {
   const { actor } = await loadTarget(db, hubId, targetUserId, actorId);
   requireHubAccess(actor, 'moderation.action');
 
-  const expiresAt = options.durationHours
-    ? new Date(Date.now() + options.durationHours * 60 * 60 * 1000)
-    : null;
+  const expiresAt: Date | null = null;
 
   await db.transaction(async (tx) => {
     await tx
@@ -155,21 +143,13 @@ export async function banMember(
     await tx
       .delete(memberRoles)
       .where(and(eq(memberRoles.hubId, hubId), eq(memberRoles.userId, targetUserId)));
-    await tx.insert(moderationActions).values({
-      actorId,
-      hubId,
-      targetUserId,
-      action: 'ban',
-      reason: options.reason ?? null,
-      metadata: expiresAt ? { expiresAt: expiresAt.toISOString() } : {},
-    });
     await recordAudit(tx as unknown as Database, {
       actorId,
       hubId,
       action: 'member.ban',
       targetType: 'member',
       targetId: targetUserId,
-      metadata: { reason: options.reason ?? null, expiresAt: expiresAt?.toISOString() ?? null },
+      metadata: { reason: options.reason ?? null, expiresAt: null },
     });
   });
 
@@ -199,144 +179,10 @@ export async function unbanMember(
           eq(hubMembers.membershipStatus, 'banned'),
         ),
       );
-    await tx.insert(moderationActions).values({
-      actorId,
-      hubId,
-      targetUserId,
-      action: 'unban',
-    });
     await recordAudit(tx as unknown as Database, {
       actorId,
       hubId,
       action: 'member.unban',
-      targetType: 'member',
-      targetId: targetUserId,
-    });
-  });
-}
-
-export async function timeoutMember(
-  db: Database,
-  hubId: string,
-  targetUserId: string,
-  actorId: string,
-  options: { durationHours: number; reason?: string },
-): Promise<void> {
-  const { actor } = await loadTarget(db, hubId, targetUserId, actorId);
-  requireHubAccess(actor, 'moderation.action');
-
-  const until = new Date(Date.now() + options.durationHours * 60 * 60 * 1000);
-
-  await db.transaction(async (tx) => {
-    await tx.insert(hubTimeouts).values({
-      hubId,
-      userId: targetUserId,
-      actorId,
-      until,
-      scope: 'send',
-    });
-    await tx.insert(moderationActions).values({
-      actorId,
-      hubId,
-      targetUserId,
-      action: 'timeout',
-      reason: options.reason ?? null,
-      metadata: { until: until.toISOString() },
-    });
-    await recordAudit(tx as unknown as Database, {
-      actorId,
-      hubId,
-      action: 'member.timeout',
-      targetType: 'member',
-      targetId: targetUserId,
-      metadata: { until: until.toISOString() },
-    });
-  });
-}
-
-export async function listBans(db: Database, hubId: string, userId: string) {
-  const actor = await getHubAccess(db, hubId, userId);
-  requireHubAccess(actor, 'moderation.action');
-
-  const rows = await db
-    .select({
-      userId: hubBans.userId,
-      displayName: users.displayName,
-      username: users.username,
-      reason: hubBans.reason,
-      expiresAt: hubBans.expiresAt,
-      createdAt: hubBans.createdAt,
-    })
-    .from(hubBans)
-    .innerJoin(users, eq(users.id, hubBans.userId))
-    .where(eq(hubBans.hubId, hubId))
-    .orderBy(asc(hubBans.createdAt));
-
-  return rows.map((row) => ({
-    userId: row.userId,
-    displayName: row.displayName,
-    username: row.username,
-    reason: row.reason,
-    expiresAt: row.expiresAt?.toISOString() ?? null,
-    createdAt: row.createdAt.toISOString(),
-  }));
-}
-
-export async function transferOwnership(
-  db: Database,
-  hubId: string,
-  targetUserId: string,
-  actorId: string,
-): Promise<void> {
-  const actor = await getHubAccess(db, hubId, actorId);
-  if (!actor || !actor.isOwner) {
-    throw forbidden('Only the current owner can transfer ownership.');
-  }
-  const target = await getHubAccess(db, hubId, targetUserId);
-  if (!target || !target.isMember) throw notFound('Choose an active member of this Hub.');
-  if (targetUserId === actorId) throw conflict('You already own this Hub.');
-
-  await db.transaction(async (tx) => {
-    await tx.update(hubs).set({ ownerId: targetUserId }).where(eq(hubs.id, hubId));
-
-    const [ownerRole] = await tx
-      .select({ id: hubRoles.id })
-      .from(hubRoles)
-      .where(and(eq(hubRoles.hubId, hubId), eq(hubRoles.key, 'owner')))
-      .limit(1);
-    const [adminRole] = await tx
-      .select({ id: hubRoles.id })
-      .from(hubRoles)
-      .where(and(eq(hubRoles.hubId, hubId), eq(hubRoles.key, 'admin')))
-      .limit(1);
-
-    if (ownerRole) {
-      await tx
-        .insert(memberRoles)
-        .values({ hubId, userId: targetUserId, roleId: ownerRole.id })
-        .onConflictDoNothing();
-      await tx
-        .delete(memberRoles)
-        .where(
-          and(
-            eq(memberRoles.hubId, hubId),
-            eq(memberRoles.userId, actorId),
-            eq(memberRoles.roleId, ownerRole.id),
-          ),
-        );
-    }
-
-    if (adminRole) {
-      await tx
-        .insert(memberRoles)
-        .values({ hubId, userId: actorId, roleId: adminRole.id })
-        .onConflictDoNothing();
-    }
-
-    await recordAudit(tx as unknown as Database, {
-      actorId,
-      hubId,
-      action: 'hub.ownership.transfer',
       targetType: 'member',
       targetId: targetUserId,
     });

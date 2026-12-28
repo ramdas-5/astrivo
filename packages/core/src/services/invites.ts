@@ -14,7 +14,6 @@ import { generateToken, hashToken } from '@astrivo/security';
 import { conflict, forbidden, notFound, validation } from '../errors';
 import { getHubAccess, requireHubAccess } from '../access';
 import { recordAudit } from './audit';
-import { createNotification } from './notifications';
 
 export interface CreateInviteResult {
   invite: InviteDto;
@@ -155,7 +154,6 @@ export async function previewInvite(db: Database, code: string): Promise<InviteP
       hubId: hubs.id,
       hubName: hubs.name,
       hubDescription: hubs.description,
-      visibility: hubs.visibility,
       inviterName: users.displayName,
       expiresAt: invites.expiresAt,
       maxUses: invites.maxUses,
@@ -289,18 +287,4 @@ export async function acceptInvite(
   });
 
   return { hubId: row.hubId, hubName: row.hubName, alreadyMember: false };
-}
-
-export async function notifyInviteCreated(
-  db: Database,
-  hubId: string,
-  actorId: string,
-): Promise<void> {
-  const access = await getHubAccess(db, hubId, actorId);
-  if (!access) return;
-  await createNotification(db, actorId, 'invite', {
-    hubId,
-    hubName: access.hub.name,
-    text: 'Invitation created.',
-  });
 }

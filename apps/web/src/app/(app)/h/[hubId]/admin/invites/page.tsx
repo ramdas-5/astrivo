@@ -3,7 +3,7 @@ import { getDb } from '@astrivo/database';
 import { getHubAccess, listInvites } from '@astrivo/core';
 import { hasPermission } from '@astrivo/permissions';
 import { requireSession } from '@/lib/session';
-import { InvitesPanel } from '../..//invites/invites-panel';
+import { InvitesPanel } from '../../invites/invites-panel';
 
 export const dynamic = 'force-dynamic';
 

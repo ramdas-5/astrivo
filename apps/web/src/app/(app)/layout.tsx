@@ -13,18 +13,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   return (
     <>
       <PreferencesSync preferences={data.me.preferences} />
-      <RealtimeProvider
-        initialUnseen={data.unseen}
-        presence={data.me.preferences.presenceVisibility}
-      >
+      <RealtimeProvider>
         <VoiceProvider>
-          <AppShell
-            me={data.me}
-            hubs={data.hubs}
-            conversations={data.conversations}
-            unseen={data.unseen}
-            dmEnabled={data.flags.dm}
-          >
+          <AppShell me={data.me} hubs={data.hubs}>
             {children}
           </AppShell>
         </VoiceProvider>

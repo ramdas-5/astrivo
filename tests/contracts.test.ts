@@ -7,8 +7,6 @@ import {
   createRoomSchema,
   createInviteSchema,
   createMessageSchema,
-  createReportSchema,
-  reactionSchema,
   clientNonceSchema,
   loginIdentifierSchema,
   loginSchema,
@@ -78,7 +76,6 @@ describe('Contracts & Schema Validation', () => {
         createHubSchema.safeParse({
           name: 'General Discussion',
           description: 'A cozy corner for talks',
-          visibility: 'private',
         }).success,
       ).toBe(true);
 
@@ -153,36 +150,6 @@ describe('Contracts & Schema Validation', () => {
       expect(createInviteSchema.safeParse({ maxUses: 0 }).success).toBe(false);
       expect(createInviteSchema.safeParse({ maxUses: 101 }).success).toBe(false);
       expect(createInviteSchema.safeParse({ expiresInDays: 31 }).success).toBe(false);
-    });
-  });
-
-  describe('createReportSchema & reactionSchema', () => {
-    it('validates report targets and reasons', () => {
-      const validTarget = '123e4567-e89b-12d3-a456-426614174000';
-      const validHub = '223e4567-e89b-12d3-a456-426614174000';
-      expect(
-        createReportSchema.safeParse({
-          hubId: validHub,
-          targetType: 'message',
-          targetId: validTarget,
-          reason: 'spam',
-          details: 'Repeated promotional links',
-        }).success,
-      ).toBe(true);
-
-      expect(
-        createReportSchema.safeParse({
-          hubId: validHub,
-          targetType: 'invalid',
-          targetId: validTarget,
-          reason: 'spam',
-        }).success,
-      ).toBe(false);
-    });
-
-    it('validates reaction toggle', () => {
-      expect(reactionSchema.safeParse({ key: 'heart', enabled: true }).success).toBe(true);
-      expect(reactionSchema.safeParse({ key: '', enabled: true }).success).toBe(false);
     });
   });
 });

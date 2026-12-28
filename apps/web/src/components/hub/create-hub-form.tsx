@@ -4,9 +4,9 @@ import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
-import { Field, FormError, SelectField, TextAreaField } from '@/components/ui/field';
+import { Field, FormError, TextAreaField } from '@/components/ui/field';
 
-export function CreateHubForm({ emailVerified = true }: { emailVerified?: boolean } = {}) {
+export function CreateHubForm() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +24,6 @@ export function CreateHubForm({ emailVerified = true }: { emailVerified?: boolea
         body: JSON.stringify({
           name: String(data.get('name') ?? ''),
           description: String(data.get('description') ?? ''),
-          visibility: String(data.get('visibility') ?? 'private'),
         }),
       });
       router.push(`/h/${hub.id}`);
@@ -68,17 +67,6 @@ export function CreateHubForm({ emailVerified = true }: { emailVerified?: boolea
         error={fieldErrors.description}
         placeholder="What happens here, and who is it for?"
       />
-      <SelectField
-        id="visibility"
-        name="visibility"
-        label="Visibility"
-        defaultValue="private"
-        hint="Public Hubs can be discovered and joined by anyone."
-        error={fieldErrors.visibility}
-      >
-        <option value="private">Private — invite only</option>
-        <option value="public">Public — discoverable</option>
-      </SelectField>
       <div className="flex flex-wrap gap-2 pt-2">
         <Button type="submit" size="lg" loading={loading} loadingLabel="Creating Hub…">
           Create Hub

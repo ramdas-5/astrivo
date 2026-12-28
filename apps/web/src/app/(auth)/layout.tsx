@@ -28,7 +28,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           </p>
           <ul className="mt-2 flex flex-col gap-2 text-meta text-muted">
             <li>• Server-enforced permissions</li>
-            <li>• Session control and data export</li>
+            <li>• Persistent message history</li>
             <li>• Honest unconfigured media state</li>
           </ul>
         </div>

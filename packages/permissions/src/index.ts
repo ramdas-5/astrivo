@@ -7,7 +7,7 @@
  * Evaluation order (see 03_USERS_ROLES_AND_STORIES.md):
  *   1. banned / suspended  -> deny
  *   2. active membership   -> required for Hub resources
- *   3. immutable owner     -> allow (except transfer-only rules handled by services)
+ *   3. immutable owner     -> allow
  *   4. role grants         -> union of allows
  *   5. room overrides      -> deny always wins over allow
  */
@@ -19,7 +19,6 @@ export const HUB_PERMISSIONS = [
   'hub.members.view',
   'hub.members.manage',
   'hub.roles.manage',
-  'hub.audit.view',
 ] as const;
 
 export const ROOM_PERMISSIONS = [
@@ -36,23 +35,16 @@ export const MESSAGE_PERMISSIONS = [
   'message.edit_own',
   'message.delete_own',
   'message.manage',
-  'message.react',
-  'message.attach',
 ] as const;
 
 export const MEDIA_PERMISSIONS = [
   'voice.connect',
   'voice.speak',
-  'voice.moderate',
   'video.publish',
   'screen.publish',
 ] as const;
 
-export const SAFETY_PERMISSIONS = [
-  'moderation.view',
-  'moderation.action',
-  'moderation.report',
-] as const;
+export const SAFETY_PERMISSIONS = ['moderation.action'] as const;
 
 export const PERMISSIONS = [
   ...HUB_PERMISSIONS,
@@ -71,7 +63,6 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'hub.members.view': 'View member list',
   'hub.members.manage': 'Kick and manage members',
   'hub.roles.manage': 'Manage roles and permissions',
-  'hub.audit.view': 'View audit log',
   'room.view': 'View rooms',
   'room.create': 'Create rooms',
   'room.manage': 'Edit rooms',
@@ -82,16 +73,11 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'message.edit_own': 'Edit own messages',
   'message.delete_own': 'Delete own messages',
   'message.manage': 'Manage any message',
-  'message.react': 'Add reactions',
-  'message.attach': 'Attach files',
   'voice.connect': 'Join voice rooms',
   'voice.speak': 'Speak in voice rooms',
-  'voice.moderate': 'Moderate voice rooms',
   'video.publish': 'Publish camera',
   'screen.publish': 'Share screen',
-  'moderation.view': 'View reports',
-  'moderation.action': 'Take moderation action',
-  'moderation.report': 'Report content',
+  'moderation.action': 'Kick, ban and unban members',
 };
 
 export const PERMISSION_GROUPS: ReadonlyArray<{
@@ -114,21 +100,16 @@ const MEMBER_BASE: Permission[] = [
   'message.send',
   'message.edit_own',
   'message.delete_own',
-  'message.react',
   'voice.connect',
   'voice.speak',
   'video.publish',
   'screen.publish',
-  'moderation.report',
 ];
 
 const MODERATOR_EXTRA: Permission[] = [
   'hub.invite',
   'message.manage',
-  'moderation.view',
   'moderation.action',
-  'hub.audit.view',
-  'voice.moderate',
   'room.create',
 ];
 
@@ -296,5 +277,3 @@ export function isPermission(value: string): value is Permission {
   return (PERMISSIONS as readonly string[]).includes(value);
 }
 
-export const PRESENCE_STATES = ['online', 'away', 'invisible'] as const;
-export type PresenceState = (typeof PRESENCE_STATES)[number];

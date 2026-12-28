@@ -15,19 +15,16 @@ export const GET = defineProtectedRoute<{ roomId: string }>(async (_request, { u
       id: access.hub.hub.id,
       name: access.hub.hub.name,
       slug: access.hub.hub.slug,
-      visibility: access.hub.hub.visibility,
     },
     permissions: {
       send: hasPermission('message.send', access.hub.subject, context),
       read: hasPermission('message.read', access.hub.subject, context),
-      react: hasPermission('message.react', access.hub.subject, context),
       manage: hasPermission('room.manage', access.hub.subject, context),
       voiceConnect: hasPermission('voice.connect', access.hub.subject, context),
       voiceSpeak: hasPermission('voice.speak', access.hub.subject, context),
       videoPublish: hasPermission('video.publish', access.hub.subject, context),
       screenPublish: hasPermission('screen.publish', access.hub.subject, context),
     },
-    timeoutUntil: access.hub.timeoutUntil?.toISOString() ?? null,
   };
 });
 

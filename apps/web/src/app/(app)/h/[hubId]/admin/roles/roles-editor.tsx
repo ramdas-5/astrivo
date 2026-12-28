@@ -39,7 +39,7 @@ export function RolesEditor({
     setEditingRole(null);
     setName('');
     setPriority('10');
-    setPermissions(new Set(['room.view', 'message.read', 'message.send', 'message.react']));
+    setPermissions(new Set(['room.view', 'message.read', 'message.send']));
     setDialogOpen(true);
   };
 

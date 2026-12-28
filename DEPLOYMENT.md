@@ -47,11 +47,7 @@ openssl rand -hex 32   # use one value for AUTH_SECRET, a different one for INTE
 | `NEXT_PUBLIC_REALTIME_URL` | leave **empty** for the supported single-host setup (the browser connects to the page's own origin); set it only when deliberately splitting hosts |
 | `REALTIME_ALLOWED_ORIGINS` | optional extra origins, comma separated |
 | `REDIS_URL` | required only when running more than one gateway instance |
-| `EMAIL_DEV_MODE` | `false` |
-| `SMTP_URL` | `smtp://user:pass@host:587` — without it verification/reset mail is recorded as failed |
-| `EMAIL_FROM` | `Astrivo <noreply@your-domain>` |
 | `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | optional; without them voice/video reports "not configured" (HTTP 503), never a fake session |
-| `FEATURE_*` | leave `FEATURE_UPLOADS`/`FEATURE_PUSH`/`FEATURE_AI` off unless built |
 
 `NEXT_PUBLIC_REALTIME_URL` is inlined into the browser bundle at build time, but it is optional here:
 left empty, the client opens the socket against its own origin, and server-side checks fall back to
@@ -117,12 +113,12 @@ Updating: `git pull && docker compose up -d --build`. Restoring: `docker compose
    **1 GB RAM** or more — the container runs the web server, the gateway and Caddy.
 4. Environment variables: `NODE_ENV=production`, `APP_URL=https://<name>.onrender.com`,
    `DATABASE_URL=<internal database URL>`, `AUTH_SECRET`, `INTERNAL_GATEWAY_SECRET`,
-   `EMAIL_DEV_MODE=false`, `SMTP_URL`, `EMAIL_FROM`, and `LIVEKIT_*` if you want voice/video. Leave
+   and `LIVEKIT_*` if you want voice/video. Leave
    `NEXT_PUBLIC_REALTIME_URL` empty and do **not** set `PORT` — Caddy binds whatever port the
    platform provides.
 5. **Create Web Service**, then once it is live open the **Shell** tab and run `pnpm db:migrate`
    (never `db:seed`).
-6. Open the URL, sign up, send a message from two windows, then check `/status`.
+6. Open the URL, sign up, send a message from two windows, and confirm both update live.
 
 Free instances sleep after inactivity, which drops sockets; use a paid instance for real use.
 
@@ -170,7 +166,7 @@ curl -s  "https://your-domain/socket.io/?EIO=4&transport=polling"   # Engine.IO 
 ```
 
 In a browser: sign in, open a Hub, send a message from two windows and confirm it appears in both
-without the "Reconnecting" banner; confirm the status page reports the realtime gateway as reachable.
+without the "Reconnecting" banner; confirm the connection banner clears and messages arrive live.
 
 If sockets fail: check `APP_URL` matches the browser origin exactly, that both services share the
 hostname, and that the browser has the `astrivo_session` cookie.

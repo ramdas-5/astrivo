@@ -49,13 +49,13 @@ export default async function InviteAcceptancePage({
               <div className="mt-6 flex flex-col gap-2">
                 <p className="text-caption text-muted mb-2">Sign in or create an account to accept this invitation.</p>
                 <Link
-                  href={`/sign-in?redirect=/invite/${code}`}
+                  href={`/sign-in?next=/invite/${code}`}
                   className={buttonClass('primary', 'md', 'w-full')}
                 >
                   Sign in to join
                 </Link>
                 <Link
-                  href={`/sign-up?redirect=/invite/${code}`}
+                  href={`/sign-up?next=/invite/${code}`}
                   className={buttonClass('secondary', 'md', 'w-full')}
                 >
                   Create an account

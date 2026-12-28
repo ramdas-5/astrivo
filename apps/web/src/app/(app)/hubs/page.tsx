@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Plus, UsersRound } from 'lucide-react';
-import { featureFlags, listHubs } from '@astrivo/core';
+import { listHubs } from '@astrivo/core';
 import { getDb } from '@astrivo/database';
 import { requireSession } from '@/lib/session';
 import { Badge } from '@/components/ui/badge';
@@ -13,7 +13,6 @@ export const dynamic = 'force-dynamic';
 export default async function HubsPage() {
   const session = await requireSession('/hubs');
   const hubs = await listHubs(getDb(), session.user.id);
-  const discovery = featureFlags().discovery;
 
   return (
     <div className="scroll-contained flex-1">
@@ -27,16 +26,9 @@ export default async function HubsPage() {
                 : `${hubs.length} ${hubs.length === 1 ? 'community' : 'communities'}.`}
             </p>
           </div>
-          <div className="flex gap-2">
-            <Link href="/hubs/new" className={buttonClass('primary', 'sm')}>
-              <Plus className="size-4" aria-hidden="true" /> New Hub
-            </Link>
-            {discovery ? (
-              <Link href="/discover" className={buttonClass('secondary', 'sm')}>
-                Discover
-              </Link>
-            ) : null}
-          </div>
+          <Link href="/hubs/new" className={buttonClass('primary', 'sm')}>
+            <Plus className="size-4" aria-hidden="true" /> New Hub
+          </Link>
         </div>
       </header>
 
@@ -45,18 +37,11 @@ export default async function HubsPage() {
           <EmptyState
             icon={<UsersRound className="size-5" aria-hidden="true" />}
             title="No Hubs yet"
-            description="Create one for your community, or join a public Hub from discovery."
+            description="Create one for your community, or accept an invitation link to join one."
             action={
-              <div className="flex justify-center gap-2">
-                <Link href="/hubs/new" className={buttonClass('primary')}>
-                  Create a Hub
-                </Link>
-                {discovery ? (
-                  <Link href="/discover" className={buttonClass('secondary')}>
-                    Browse discovery
-                  </Link>
-                ) : null}
-              </div>
+              <Link href="/hubs/new" className={buttonClass('primary')}>
+                Create a Hub
+              </Link>
             }
           />
         ) : (
@@ -70,9 +55,6 @@ export default async function HubsPage() {
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-2 text-meta font-semibold">
                       {hub.name}
-                      <Badge tone={hub.visibility === 'public' ? 'success' : 'neutral'}>
-                        {hub.visibility === 'public' ? 'Public' : 'Private'}
-                      </Badge>
                       {hub.isOwner ? <Badge tone="accent">Owner</Badge> : null}
                     </p>
                     <p className="mt-0.5 line-clamp-1 text-caption text-muted">

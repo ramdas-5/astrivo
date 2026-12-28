@@ -1,39 +1,5 @@
-export interface FeatureFlags {
-  discovery: boolean;
-  dm: boolean;
-  uploads: boolean;
-  push: boolean;
-  ai: boolean;
-  orbits: boolean;
-  spaces: boolean;
-  paidPlans: boolean;
-}
-
-const flag = (value: string | undefined, fallback: boolean): boolean => {
-  if (value === undefined || value === "") return fallback;
-  return value === "true" || value === "1";
-};
-
-export function featureFlags(): FeatureFlags {
-  return {
-    discovery: flag(process.env.FEATURE_DISCOVERY, true),
-    dm: flag(process.env.FEATURE_DM, true),
-    uploads: flag(process.env.FEATURE_UPLOADS, false),
-    push: flag(process.env.FEATURE_PUSH, false),
-    ai: flag(process.env.FEATURE_AI, false),
-    orbits: flag(process.env.FEATURE_ORBITS, false),
-    spaces: flag(process.env.FEATURE_SPACES, false),
-    paidPlans: flag(process.env.FEATURE_PAID_PLANS, false),
-  };
-}
-
 export function isProduction(): boolean {
   return process.env.NODE_ENV === "production";
-}
-
-/** Development-only helpers (dev email outbox, testing shortcuts) never run in production. */
-export function isDevEmailMode(): boolean {
-  return !isProduction() && process.env.EMAIL_DEV_MODE !== "false";
 }
 
 export function appUrl(): string {

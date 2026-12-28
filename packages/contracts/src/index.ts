@@ -79,15 +79,6 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Enter your password.').max(200),
 });
 
-export const forgotPasswordSchema = z.object({ email: emailSchema });
-
-export const resetPasswordSchema = z.object({
-  token: z.string().min(20).max(200),
-  password: passwordSchema,
-});
-
-export const verifyEmailSchema = z.object({ token: z.string().min(20).max(200) });
-
 export const updateProfileSchema = z.object({
   displayName: displayNameSchema.optional(),
   bio: z.string().trim().max(280, 'Bio must be 280 characters or fewer.').optional(),
@@ -98,10 +89,8 @@ export const updateProfileSchema = z.object({
 
 export const updatePreferencesSchema = z.object({
   theme: z.enum(['dark', 'light', 'system']).optional(),
-  presenceVisibility: z.enum(['online', 'away', 'invisible']).optional(),
   reducedMotion: z.boolean().optional(),
   messageDensity: z.enum(['comfortable', 'compact']).optional(),
-  dmPrivacy: z.enum(['everyone', 'shared_hubs', 'nobody']).optional(),
 });
 
 export const changePasswordSchema = z.object({
@@ -120,13 +109,11 @@ export const createHubSchema = z.object({
     .min(2, 'Hub name must be at least 2 characters.')
     .max(60, 'Hub name must be 60 characters or fewer.'),
   description: z.string().trim().max(280, 'Description must be 280 characters or fewer.').optional(),
-  visibility: z.enum(['private', 'public']).default('private'),
 });
 
 export const updateHubSchema = z.object({
   name: z.string().trim().min(2).max(60).optional(),
   description: z.string().trim().max(280).nullable().optional(),
-  visibility: z.enum(['private', 'public']).optional(),
 });
 
 export const createCategorySchema = z.object({
@@ -163,19 +150,6 @@ export const createInviteSchema = z.object({
   expiresInDays: z.number().int().min(1).max(30).default(7),
 });
 
-export const createReportSchema = z.object({
-  hubId: uuidSchema,
-  targetType: z.enum(['message', 'user']),
-  targetId: uuidSchema,
-  reason: z.enum(['spam', 'harassment', 'hate', 'nsfw', 'other']),
-  details: z.string().trim().max(1000).optional(),
-});
-
-export const moderationActionSchema = z.object({
-  reason: z.string().trim().max(500).optional(),
-  durationHours: z.number().int().min(1).max(24 * 30).optional(),
-});
-
 /* ────────────────────────────────────────────────────────────────────────────
  * Roles
  * ──────────────────────────────────────────────────────────────────────────── */
@@ -205,28 +179,11 @@ export const clientNonceSchema = z.string().uuid();
 export const createMessageSchema = z.object({
   clientNonce: clientNonceSchema,
   body: messageBodySchema,
-  replyToId: uuidSchema.nullable().optional(),
 });
 
 export const editMessageSchema = z.object({
   body: messageBodySchema,
 });
-
-export const reactionSchema = z.object({
-  key: z.string().min(1).max(32),
-  enabled: z.boolean(),
-});
-
-/* ────────────────────────────────────────────────────────────────────────────
- * Direct messages
- * ──────────────────────────────────────────────────────────────────────────── */
-
-export const createConversationSchema = z.object({
-  memberIds: z.array(uuidSchema).min(1).max(10),
-  title: z.string().trim().max(80).optional(),
-});
-
-export const createDmMessageSchema = createMessageSchema;
 
 /* ────────────────────────────────────────────────────────────────────────────
  * Voice / media
@@ -260,7 +217,6 @@ export const socketCommandSchema = z.discriminatedUnion('event', [
       roomId: uuidSchema,
       clientNonce: clientNonceSchema,
       body: messageBodySchema,
-      replyToId: uuidSchema.nullable().optional(),
     }),
   }),
   z.object({
@@ -272,36 +228,12 @@ export const socketCommandSchema = z.discriminatedUnion('event', [
     payload: z.object({ messageId: uuidSchema }),
   }),
   z.object({
-    event: z.literal('reaction:set'),
-    payload: z.object({ messageId: uuidSchema, key: z.string().min(1).max(32), enabled: z.boolean() }),
-  }),
-  z.object({
     event: z.literal('typing:set'),
     payload: z.object({ roomId: uuidSchema, active: z.boolean() }),
   }),
   z.object({
-    event: z.literal('presence:set'),
-    payload: z.object({ state: z.enum(['online', 'away', 'invisible']) }),
-  }),
-  z.object({
     event: z.literal('read:update'),
     payload: z.object({ roomId: uuidSchema, messageSeq: z.number().int().min(0) }),
-  }),
-  z.object({
-    event: z.literal('conversation:subscribe'),
-    payload: z.object({ conversationId: uuidSchema }),
-  }),
-  z.object({
-    event: z.literal('conversation:unsubscribe'),
-    payload: z.object({ conversationId: uuidSchema }),
-  }),
-  z.object({
-    event: z.literal('dm:create'),
-    payload: z.object({
-      conversationId: uuidSchema,
-      clientNonce: clientNonceSchema,
-      body: messageBodySchema,
-    }),
   }),
 ]);
 
@@ -311,15 +243,11 @@ export const SERVER_EVENTS = [
   'message:created',
   'message:updated',
   'message:deleted',
-  'reaction:changed',
   'typing:changed',
   'read:updated',
-  'presence:changed',
   'room:updated',
   'member:updated',
   'permission:invalidated',
-  'notification:created',
-  'dm:created',
   'subscription:revoked',
   'realtime:warning',
 ] as const;
@@ -337,36 +265,10 @@ export interface AuthorDto {
   color: string;
 }
 
-export interface ReactionDto {
-  key: string;
-  count: number;
-  mine: boolean;
-}
-
-export interface ReplyPreviewDto {
-  id: string;
-  authorName: string;
-  body: string;
-  deleted: boolean;
-}
-
 export interface MessageDto {
   id: string;
   seq: number;
   roomId: string;
-  author: AuthorDto;
-  body: string;
-  createdAt: string;
-  editedAt: string | null;
-  deletedAt: string | null;
-  replyTo: ReplyPreviewDto | null;
-  reactions: ReactionDto[];
-}
-
-export interface ConversationMessageDto {
-  id: string;
-  seq: number;
-  conversationId: string;
   author: AuthorDto;
   body: string;
   createdAt: string;
@@ -379,7 +281,6 @@ export interface HubSummaryDto {
   name: string;
   slug: string;
   description: string | null;
-  visibility: 'private' | 'public';
   iconKey: string;
   memberCount: number;
   isOwner: boolean;
@@ -427,42 +328,21 @@ export interface InviteDto {
   createdByName: string;
 }
 
-export interface NotificationDto {
-  id: string;
-  type: 'mention' | 'dm' | 'invite' | 'system' | 'moderation';
-  data: Record<string, unknown>;
-  seenAt: string | null;
-  createdAt: string;
-}
-
 export interface MeDto {
   id: string;
   email: string;
   username: string;
   displayName: string;
   color: string;
-  emailVerified: boolean;
   bio: string | null;
   pronouns: string | null;
   location: string | null;
   links: string[];
   preferences: {
     theme: 'dark' | 'light' | 'system';
-    presenceVisibility: 'online' | 'away' | 'invisible';
     reducedMotion: boolean;
     messageDensity: 'comfortable' | 'compact';
-    dmPrivacy: 'everyone' | 'shared_hubs' | 'nobody';
   };
-}
-
-export interface ConversationSummaryDto {
-  id: string;
-  kind: 'dm' | 'group';
-  title: string | null;
-  members: AuthorDto[];
-  lastMessageAt: string | null;
-  lastMessagePreview: string | null;
-  unreadCount: number;
 }
 
 export interface MediaGrantDto {
@@ -489,7 +369,6 @@ export const ERROR_CODES = [
   'CONFLICT',
   'RATE_LIMITED',
   'MEDIA_NOT_CONFIGURED',
-  'EMAIL_NOT_CONFIGURED',
   'SERVICE_UNAVAILABLE',
   'INTERNAL',
 ] as const;

@@ -12,7 +12,7 @@ export default async function SettingsLayout({ children }: { children: ReactNode
       <div className="mb-6 flex flex-col gap-1 border-b border-line/30 pb-4">
         <h1 className="text-page font-bold tracking-tight text-ink">Settings</h1>
         <p className="text-meta text-muted">
-          Manage your account, appearance, privacy, and preferences across the Astrivo universe.
+          Manage your profile, account credentials, and display preferences.
         </p>
       </div>
 

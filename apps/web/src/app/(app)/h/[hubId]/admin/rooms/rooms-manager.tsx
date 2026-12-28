@@ -216,7 +216,7 @@ export function RoomsManager({
             value={roomKind}
             onChange={(e) => setRoomKind(e.target.value as 'text' | 'voice')}
             options={[
-              { value: 'text', label: 'Text Room (Persistent chat, replies, reactions)' },
+              { value: 'text', label: 'Text Room (Persistent chat)' },
               { value: 'voice', label: 'Voice Room (Live audio, video grid, screen share)' },
             ]}
           />

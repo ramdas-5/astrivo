@@ -37,11 +37,9 @@ export default async function TextRoomPage({
     const permissions = {
       read: hasPermission('message.read', access.hub.subject, context),
       send: hasPermission('message.send', access.hub.subject, context),
-      react: hasPermission('message.react', access.hub.subject, context),
       editOwn: hasPermission('message.edit_own', access.hub.subject, context),
       deleteOwn: hasPermission('message.delete_own', access.hub.subject, context),
       manage: hasPermission('message.manage', access.hub.subject, context),
-      report: hasPermission('moderation.report', access.hub.subject, context),
     };
     if (!permissions.read) notFound();
 
@@ -74,7 +72,6 @@ export default async function TextRoomPage({
       initialMessages={data.history.messages}
       initialCursor={data.history.nextCursor}
       initialHasMore={data.history.hasMore}
-      timeoutUntil={data.access.hub.timeoutUntil?.toISOString() ?? null}
       compact={data.me.preferences.messageDensity === 'compact'}
     />
   );

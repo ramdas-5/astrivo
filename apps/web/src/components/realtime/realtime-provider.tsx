@@ -37,8 +37,6 @@ interface RealtimeApi {
   status: ConnectionStatus;
   /** Increments after every successful reconnection; views refetch missed history. */
   epoch: number;
-  unseen: number;
-  setUnseen: (value: number | ((current: number) => number)) => void;
   send: <T = unknown>(
     event: string,
     payload: unknown,
@@ -56,19 +54,10 @@ export function useRealtime(): RealtimeApi {
   return context;
 }
 
-export function RealtimeProvider({
-  children,
-  initialUnseen = 0,
-  presence = "online",
-}: {
-  children: ReactNode;
-  initialUnseen?: number;
-  presence?: "online" | "away" | "invisible";
-}) {
+export function RealtimeProvider({ children }: { children: ReactNode }) {
   const toast = useToast();
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
   const [epoch, setEpoch] = useState(0);
-  const [unseen, setUnseen] = useState(initialUnseen);
   const socketRef = useRef<Socket | null>(null);
   const handlersRef = useRef(new Map<string, Set<Handler>>());
   const connectedOnce = useRef(false);
@@ -120,13 +109,6 @@ export function RealtimeProvider({
         toast.show("Reconnected. Catch-up will fetch anything you missed.");
       }
       connectedOnce.current = true;
-      socket.emit("astrivo:event", {
-        v: 1,
-        event: "presence:set",
-        requestId: newNonce(),
-        occurredAt: new Date().toISOString(),
-        payload: { state: presence },
-      });
     };
 
     const onDisconnect = (reason: string) => {
@@ -155,9 +137,6 @@ export function RealtimeProvider({
     for (const name of SERVER_EVENTS) {
       socket.on(name, (payload: unknown) => {
         dispatch(name, payload);
-        if (name === "notification:created") {
-          setUnseen((value) => value + 1);
-        }
       });
     }
 
@@ -166,8 +145,6 @@ export function RealtimeProvider({
       socket.disconnect();
       socketRef.current = null;
     };
-    // presence is intentionally captured once at mount; changing it goes through settings.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch, toast]);
 
   const send = useCallback(
@@ -230,8 +207,8 @@ export function RealtimeProvider({
   }, []);
 
   const api = useMemo<RealtimeApi>(
-    () => ({ status, epoch, unseen, setUnseen, send, subscribe }),
-    [status, epoch, unseen, send, subscribe],
+    () => ({ status, epoch, send, subscribe }),
+    [status, epoch, send, subscribe],
   );
 
   return (

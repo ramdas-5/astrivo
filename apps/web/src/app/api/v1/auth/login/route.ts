@@ -16,8 +16,5 @@ export const POST = defineRoute(async (request, { ip }) => {
     ip,
   });
   await setSessionCookie(result.token, result.expiresAt);
-  return {
-    user: result.user,
-    verificationPending: result.verificationPending,
-  };
+  return { user: result.user };
 });

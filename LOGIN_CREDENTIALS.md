@@ -1,7 +1,7 @@
 # Astrivo Demo Login Credentials
 
 > **Default Password for all seeded accounts:** `AstrivoDemo!2026`  
-> **Login URL:** [http://localhost:3000/login](http://localhost:3000/login)  
+> **Login URL:** [http://localhost:3000/sign-in](http://localhost:3000/sign-in)  
 > *(You can sign in using either the **Email** or **Username**)*
 
 ---
@@ -10,11 +10,11 @@
 
 | Display Name | Username | Email | Password | Primary Roles & Hubs |
 | :--- | :--- | :--- | :--- | :--- |
-| **Alex Rivera** | `alex-demo` | `alex@demo.astrivo.invalid` | `AstrivoDemo!2026` | Owner of **Study Circle**, Member in Code Forge |
-| **Mira Chen** | `mira-demo` | `mira@demo.astrivo.invalid` | `AstrivoDemo!2026` | Admin in **Code Forge**, Moderator in Study Circle |
+| **Alex Rivera** | `alex-demo` | `alex@demo.astrivo.invalid` | `AstrivoDemo!2026` | Owner of **Study Circle**, Member in Code Forge & Night Shift |
+| **Mira Chen** | `mira-demo` | `mira@demo.astrivo.invalid` | `AstrivoDemo!2026` | Admin in **Code Forge**, Member in Study Circle |
 | **Devon Park** | `devon-demo` | `devon@demo.astrivo.invalid` | `AstrivoDemo!2026` | Owner of **Code Forge**, Member in Study Circle & Night Shift |
 | **Sam Okafor** | `sam-demo` | `sam@demo.astrivo.invalid` | `AstrivoDemo!2026` | Owner of **Night Shift**, Member in Study Circle & Code Forge |
-| **Rowan Vale** | `moderator-demo` | `moderator@demo.astrivo.invalid` | `AstrivoDemo!2026` | Moderator in **Study Circle** (Safety / Staff) |
+| **Rowan Vale** | `moderator-demo` | `moderator@demo.astrivo.invalid` | `AstrivoDemo!2026` | Moderator in **Study Circle** |
 
 ---
 
@@ -24,14 +24,14 @@
 - **Email:** `alex@demo.astrivo.invalid`
 - **Username:** `alex-demo`
 - **Password:** `AstrivoDemo!2026`
-- **Role:** Owner (`Study Circle`), Member (`Code Forge`)
+- **Role:** Owner (`Study Circle`), Member (`Code Forge`, `Night Shift`)
 - **Bio:** Runs Study Circle. Ask me about exam prep sessions.
 
-### 2. Mira Chen (Hub Admin & Moderator)
+### 2. Mira Chen (Hub Admin)
 - **Email:** `mira@demo.astrivo.invalid`
 - **Username:** `mira-demo`
 - **Password:** `AstrivoDemo!2026`
-- **Role:** Admin (`Code Forge`), Moderator (`Study Circle`), Member (`Night Shift`)
+- **Role:** Admin (`Code Forge`), Member (`Study Circle`)
 - **Bio:** Frontend developer, Code Forge regular.
 
 ### 3. Devon Park (Hub Owner)

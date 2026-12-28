@@ -11,7 +11,6 @@ interface AuthUser {
   id: string;
   username: string;
   displayName: string;
-  emailVerified: boolean;
 }
 
 export function SignInForm({ next }: { next?: string }) {
@@ -90,11 +89,6 @@ export function SignInForm({ next }: { next?: string }) {
           required
           error={fieldErrors.password}
         />
-        <div className="flex justify-end">
-          <Link href="/forgot-password" className="text-meta text-ink-secondary hover:text-ink hover:underline">
-            Forgot your password?
-          </Link>
-        </div>
         <Button type="submit" size="lg" loading={loading} loadingLabel="Signing in…">
           Sign in
         </Button>

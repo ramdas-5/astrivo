@@ -1,6 +1,5 @@
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';import {
   categories,
-  hubBans,
   hubMembers,
   hubRoles,
   hubs,
@@ -18,7 +17,6 @@ import { recordAudit } from './audit';
 export interface CreateHubInput {
   name: string;
   description?: string;
-  visibility: 'private' | 'public';
 }
 
 export function slugify(value: string): string {
@@ -63,7 +61,6 @@ export async function listHubs(db: Database, userId: string): Promise<HubSummary
       name: hubs.name,
       slug: hubs.slug,
       description: hubs.description,
-      visibility: hubs.visibility,
       iconKey: hubs.iconKey,
       ownerId: hubs.ownerId,
       memberCount: memberCountSql,
@@ -85,7 +82,6 @@ export async function listHubs(db: Database, userId: string): Promise<HubSummary
     name: row.name,
     slug: row.slug,
     description: row.description,
-    visibility: row.visibility,
     iconKey: row.iconKey,
     memberCount: Number(row.memberCount ?? 0),
     isOwner: row.ownerId === userId,
@@ -108,7 +104,6 @@ export async function createHub(
         name: input.name.trim(),
         slug,
         description: input.description?.trim() || null,
-        visibility: input.visibility,
       })
       .returning({ id: hubs.id });
     if (!hub) throw new Error('Failed to create Hub');
@@ -184,7 +179,6 @@ export async function createHub(
       action: 'hub.create',
       targetType: 'hub',
       targetId: hub.id,
-      metadata: { visibility: input.visibility },
     });
 
     return hub.id;
@@ -195,7 +189,6 @@ export async function createHub(
     name: input.name.trim(),
     slug,
     description: input.description?.trim() || null,
-    visibility: input.visibility,
     iconKey: 'orbit',
     memberCount: 1,
     isOwner: true,
@@ -213,7 +206,7 @@ export async function updateHub(
   db: Database,
   hubId: string,
   userId: string,
-  input: { name?: string; description?: string | null; visibility?: 'private' | 'public' },
+  input: { name?: string; description?: string | null },
 ): Promise<void> {
   const access = await getHubAccess(db, hubId, userId);
   requireHubAccess(access, 'hub.manage');
@@ -221,7 +214,6 @@ export async function updateHub(
   const values: Record<string, unknown> = { updatedAt: new Date() };
   if (input.name !== undefined) values.name = input.name.trim();
   if (input.description !== undefined) values.description = input.description?.trim() || null;
-  if (input.visibility !== undefined) values.visibility = input.visibility;
 
   await db.update(hubs).set(values).where(eq(hubs.id, hubId));
   await recordAudit(db, {
@@ -252,67 +244,11 @@ export async function deleteHub(db: Database, hubId: string, userId: string): Pr
   });
 }
 
-export async function joinPublicHub(
-  db: Database,
-  hubId: string,
-  userId: string,
-): Promise<{ hubId: string }> {
-  const [hub] = await db
-    .select({ id: hubs.id, visibility: hubs.visibility, name: hubs.name })
-    .from(hubs)
-    .where(and(eq(hubs.id, hubId), isNull(hubs.deletedAt)))
-    .limit(1);
-  if (!hub) throw notFound('That Hub could not be found.');
-  if (hub.visibility !== 'public') {
-    throw forbidden('This Hub is invite-only. Ask a member for an invitation link.');
-  }
-
-  const [ban] = await db
-    .select({ id: hubBans.id })
-    .from(hubBans)
-    .where(and(eq(hubBans.hubId, hubId), eq(hubBans.userId, userId)))
-    .limit(1);
-  if (ban) throw forbidden('You cannot join this Hub.');
-
-  await db.transaction(async (tx) => {
-    await tx
-      .insert(hubMembers)
-      .values({ hubId, userId, membershipStatus: 'active' })
-      .onConflictDoUpdate({
-        target: [hubMembers.hubId, hubMembers.userId],
-        set: { membershipStatus: 'active', joinedAt: new Date() },
-      });
-
-    const [memberRole] = await tx
-      .select({ id: hubRoles.id })
-      .from(hubRoles)
-      .where(and(eq(hubRoles.hubId, hubId), eq(hubRoles.key, 'member')))
-      .limit(1);
-    if (memberRole) {
-      await tx
-        .insert(memberRoles)
-        .values({ hubId, userId, roleId: memberRole.id })
-        .onConflictDoNothing();
-    }
-
-    await recordAudit(tx as unknown as Database, {
-      actorId: userId,
-      hubId,
-      action: 'hub.join',
-      targetType: 'member',
-      targetId: userId,
-      metadata: { source: 'public' },
-    });
-  });
-
-  return { hubId };
-}
-
 export async function leaveHub(db: Database, hubId: string, userId: string): Promise<void> {
   const access = await getHubAccess(db, hubId, userId);
   if (!access) throw notFound('That Hub could not be found.');
   if (access.isOwner) {
-    throw conflict('Transfer ownership or delete the Hub before leaving it.');
+    throw conflict('The Hub owner cannot leave their own Hub.');
   }
   if (!access.isMember) throw conflict('You are not an active member of this Hub.');
 
@@ -332,33 +268,6 @@ export async function leaveHub(db: Database, hubId: string, userId: string): Pro
       targetId: userId,
     });
   });
-}
-
-export async function listPublicHubs(db: Database, limit = 24) {
-  const rows = await db
-    .select({
-      id: hubs.id,
-      name: hubs.name,
-      slug: hubs.slug,
-      description: hubs.description,
-      iconKey: hubs.iconKey,
-      memberCount: memberCountSql,
-      createdAt: hubs.createdAt,
-    })
-    .from(hubs)
-    .where(and(eq(hubs.visibility, 'public'), isNull(hubs.deletedAt)))
-    .orderBy(desc(hubs.createdAt))
-    .limit(limit);
-
-  return rows.map((row) => ({
-    id: row.id,
-    name: row.name,
-    slug: row.slug,
-    description: row.description,
-    iconKey: row.iconKey,
-    memberCount: Number(row.memberCount ?? 0),
-    createdAt: row.createdAt.toISOString(),
-  }));
 }
 
 export async function assertHubPermission(

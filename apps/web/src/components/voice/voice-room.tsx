@@ -11,7 +11,6 @@ import {
   MonitorUp,
   PhoneOff,
   PlugZap,
-  TriangleAlert,
   Video,
 } from 'lucide-react';
 import type { RoomDto } from '@astrivo/contracts';
@@ -29,7 +28,6 @@ interface VoiceRoomProps {
   me: { id: string; displayName: string; color: string };
   permissions: { connect: boolean; speak: boolean; camera: boolean; screen: boolean };
   mediaAvailable: boolean;
-  timedOut: boolean;
 }
 
 export function VoiceRoomView({
@@ -38,7 +36,6 @@ export function VoiceRoomView({
   me,
   permissions,
   mediaAvailable,
-  timedOut,
 }: VoiceRoomProps) {
   const voice = useVoice();
   const [joinMic, setJoinMic] = useState(permissions.speak);
@@ -97,12 +94,6 @@ export function VoiceRoomView({
             <InlineAlert tone="warning" title="Voice and video are not configured on this deployment">
               An administrator must set <code>LIVEKIT_URL</code>, <code>LIVEKIT_API_KEY</code> and{' '}
               <code>LIVEKIT_API_SECRET</code>. Until then this page will not pretend a call exists.
-            </InlineAlert>
-          ) : null}
-
-          {timedOut ? (
-            <InlineAlert tone="danger" title="You are timed out in this Hub">
-              Timeouts block messages and media. Check the room again after your timeout expires.
             </InlineAlert>
           ) : null}
 
@@ -224,7 +215,7 @@ export function VoiceRoomView({
                   </p>
                 </div>
 
-                <fieldset className="flex flex-col gap-3" disabled={!mediaAvailable || timedOut}>
+                <fieldset className="flex flex-col gap-3" disabled={!mediaAvailable}>
                   <legend className="sr-only">Publish on join</legend>
                   <ToggleRow
                     checked={joinMic}
@@ -257,7 +248,7 @@ export function VoiceRoomView({
                   onClick={() => void join()}
                   loading={connectingHere || voice.busy}
                   loadingLabel="Joining…"
-                  disabled={!mediaAvailable || timedOut}
+                  disabled={!mediaAvailable}
                 >
                   {mediaAvailable ? 'Join voice room' : 'Media unavailable'}
                 </Button>
@@ -266,12 +257,6 @@ export function VoiceRoomView({
                   <p className="flex items-start gap-2 text-caption text-warning">
                     <PlugZap className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                     Joining is disabled because the server cannot issue a media token.
-                  </p>
-                ) : null}
-                {timedOut ? (
-                  <p className="flex items-start gap-2 text-caption text-danger">
-                    <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                    You cannot join media while timed out.
                   </p>
                 ) : null}
               </section>
@@ -283,7 +268,7 @@ export function VoiceRoomView({
             <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-caption text-muted">
               <li>Media travels over WebRTC through LiveKit; Astrivo only issues scoped grants.</li>
               <li>Leaving ends your participation. Closing the tab may keep your seat until the gateway revalidates.</li>
-              <li>Moderators can remove you from voice if they hold voice moderation permission.</li>
+              <li>Hub moderators can remove you from voice when they kick or ban you.</li>
               <li>No participant, speaking indicator or video frame is simulated.</li>
             </ul>
           </section>

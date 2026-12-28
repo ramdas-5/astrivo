@@ -58,7 +58,6 @@ interface SeedHub {
   slug: string;
   name: string;
   description: string;
-  visibility: 'private' | 'public';
   ownerKey: string;
   members: Array<{ key: string; role: 'admin' | 'moderator' | 'member' }>;
 }
@@ -68,7 +67,6 @@ const HUBS: SeedHub[] = [
     slug: 'study-circle',
     name: 'Study Circle',
     description: 'A quiet place to prepare for exams together.',
-    visibility: 'private',
     ownerKey: 'alex',
     members: [
       { key: 'mod', role: 'moderator' },
@@ -80,7 +78,6 @@ const HUBS: SeedHub[] = [
     slug: 'code-forge',
     name: 'Code Forge',
     description: 'Developers helping developers ship better software.',
-    visibility: 'public',
     ownerKey: 'devon',
     members: [
       { key: 'alex', role: 'member' },
@@ -92,7 +89,6 @@ const HUBS: SeedHub[] = [
     slug: 'night-shift',
     name: 'Night Shift',
     description: 'Late-night gaming and conversation.',
-    visibility: 'public',
     ownerKey: 'sam',
     members: [
       { key: 'alex', role: 'member' },
@@ -139,7 +135,6 @@ async function main() {
           avatarColor: ['#D4B08F', '#B5E2BC', '#FFD09A', '#FFB4A3', '#C9B8F0'][
             userIds.size % 5
           ]!,
-          emailVerifiedAt: new Date(),
         })
         .returning({ id: schema.users.id });
       if (!created) throw new Error(`Failed to create ${demo.username}`);
@@ -207,7 +202,6 @@ async function createHubFixture(hub: SeedHub, ownerId: string, userIds: Map<stri
           name: hub.name,
           slug: hub.slug,
           description: hub.description,
-          visibility: hub.visibility,
         })
         .returning({ id: schema.hubs.id });
       if (!created) throw new Error('Failed to create fixture Hub');
@@ -410,9 +404,8 @@ async function seedMessages(hubId: string, userIds: Map<string, string>) {
       },
     ];
 
-    const ids: string[] = [];
     for (const fixture of fixtures) {
-      const [row] = await db
+      await db
         .insert(schema.messages)
         .values({
           roomId: general.id,
@@ -420,27 +413,20 @@ async function seedMessages(hubId: string, userIds: Map<string, string>) {
           clientNonce: fixture.nonce,
           body: fixture.body,
         })
-        .onConflictDoNothing()
-        .returning({ id: schema.messages.id });
-      if (row) ids.push(row.id);
+        .onConflictDoNothing();
     }
 
-    if (ids.length === 3) {
-      await db.insert(schema.messages).values({
+    await db
+      .insert(schema.messages)
+      .values({
         roomId: general.id,
         authorId: mira,
         clientNonce: '00000000-0000-4000-8000-000000000004',
         body: 'Agreed. “Sending…” until the server confirms is the honest pattern.',
-        replyToId: ids[2]!,
-      });
-      await db.insert(schema.messageReactions).values([
-        { messageId: ids[1]!, userId: alex, reactionKey: '🎯' },
-        { messageId: ids[1]!, userId: devon, reactionKey: '🎯' },
-        { messageId: ids[2]!, userId: mira, reactionKey: '✅' },
-      ]);
-    }
+      })
+      .onConflictDoNothing();
 
-    console.log('[seed] Added sample messages and reactions to Code Forge #general');
+    console.log('[seed] Added sample messages to Code Forge #general');
   } finally {
     await pool.end();
   }
