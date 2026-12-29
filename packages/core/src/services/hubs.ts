@@ -1,4 +1,5 @@
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';import {
+import { and, desc, eq, ilike, isNull, sql } from 'drizzle-orm';
+import {
   categories,
   hubMembers,
   hubRoles,
@@ -54,7 +55,19 @@ const myRoleNameSql = (userId: string) => sql<string | null>`(
   order by hr.priority desc limit 1
 )`;
 
-export async function listHubs(db: Database, userId: string): Promise<HubSummaryDto[]> {
+/** Escape LIKE wildcards so a Hub search matches the user's text literally. */
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (character) => `\\${character}`);
+}
+
+export async function listHubs(
+  db: Database,
+  userId: string,
+  query?: string,
+): Promise<HubSummaryDto[]> {
+  const term = query?.trim() ?? '';
+  const namePattern = term ? `%${escapeLikePattern(term)}%` : null;
+
   const rows = await db
     .select({
       id: hubs.id,
@@ -73,6 +86,7 @@ export async function listHubs(db: Database, userId: string): Promise<HubSummary
         eq(hubMembers.userId, userId),
         eq(hubMembers.membershipStatus, 'active'),
         isNull(hubs.deletedAt),
+        namePattern ? ilike(hubs.name, namePattern) : undefined,
       ),
     )
     .orderBy(desc(hubMembers.joinedAt));

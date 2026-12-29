@@ -175,3 +175,28 @@ troubleshooting, Docker Hub fallback, and security checklist.
 | Docker image build (patched worktree) | **PASSED** | `docker build --build-arg NEXT_PUBLIC_REALTIME_URL= -t astrivo:deploy-test .` succeeded; Caddy + Next.js + gateway started. |
 | 512 MB container boot smoke | **PASSED** | With `--memory=512m`, `/api/v1/health/live` and `/health/live` returned 200, Socket.IO polling handshake returned `0{"sid":...}`, idle memory ~234 MiB. Database-backed ready checks were intentionally not exercised (no production DB). |
 | Windows local Docker line-ending check | **FIXED IN GUIDE** | CRLF `deploy/start.sh` from a Windows worktree checkout caused exit 127 (`astrivo-start: not found`); documented `sed -i 's/\r$//' deploy/start.sh` for Windows local Docker fallback. Render's Linux checkout uses LF. |
+
+## Hub name search (2026-12-29)
+
+Added a search option on **Your Hubs** (`/hubs`) to find the signed-in user's Hubs by
+name. Hubs remain private to their members because there is no public Hub directory;
+the search query is scoped by active membership on the server.
+
+- `packages/contracts/src/index.ts`: added `hubSearchQuerySchema` (trimmed, max 80 chars).
+- `packages/core/src/services/hubs.ts`: `listHubs` accepts an optional name query,
+  case-insensitive `ILIKE` substring match with `%`/`_`/`\` escaped as literals.
+- `apps/web/src/app/api/v1/hubs/route.ts`: `GET /api/v1/hubs?q=<name>` filters the
+  viewer's active Hubs; response shape remains an array of `HubSummaryDto`.
+- `apps/web/src/components/hub/hub-search-list.tsx`: accessible search field with
+  clear button, debounced API requests, loading/error/retry states, result count and
+  no-match empty state; `/hubs` uses it when the user has at least one Hub.
+- `tests/contracts.test.ts`: covers trimming, empty, 80-char and overlong search terms.
+
+### Verification (search pass)
+
+| Command | Result | Details |
+| --- | --- | --- |
+| `pnpm typecheck` | **PASSED** | 0 errors across all 6 workspace packages. |
+| `pnpm lint` | **PASSED** | ESLint 0 errors/warnings. |
+| `pnpm test` | **PASSED** | 5 test files, 33 tests passed (1 new Hub search schema test). |
+| Local API/UI smoke (`localhost:3000`) | **PASSED** | Signed in as demo user: `GET /api/v1/hubs` returned 3 Hubs; `?q=STUDY` returned only `Study Circle` (case-insensitive); `?q=%` returned none (wildcard escaped); 81-char query returned 400; unauthenticated request returned 401; `/hubs` SSR HTML contains the "Search Hubs by name" label and input. |

@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import { Plus, UsersRound } from 'lucide-react';
 import { loadAppShell } from '@/lib/server-data';
-import { Badge } from '@/components/ui/badge';
 import { buttonClass } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { HubSearchList } from '@/components/hub/hub-search-list';
 
 export const metadata = { title: 'Your Hubs' };
 export const dynamic = 'force-dynamic';
@@ -43,33 +43,7 @@ export default async function HubsPage() {
             }
           />
         ) : (
-          <ul className="flex flex-col gap-3">
-            {hubs.map((hub) => (
-              <li key={hub.id}>
-                <div className="flex flex-wrap items-center gap-4 rounded-md border border-line/35 bg-surface p-4">
-                  <span className="grid size-12 shrink-0 place-items-center rounded-sm border border-accent/20 bg-accent/10 text-meta font-semibold text-accent">
-                    {hub.name.slice(0, 2).toUpperCase()}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="flex flex-wrap items-center gap-2 text-meta font-semibold">
-                      {hub.name}
-                      {hub.isOwner ? <Badge tone="accent">Owner</Badge> : null}
-                    </p>
-                    <p className="mt-0.5 line-clamp-1 text-caption text-muted">
-                      {hub.description || 'No description yet.'}
-                    </p>
-                    <p className="mt-1 text-caption text-muted">
-                      {hub.memberCount} {hub.memberCount === 1 ? 'member' : 'members'}
-                      {hub.roleName ? ` · ${hub.roleName}` : ''}
-                    </p>
-                  </div>
-                  <Link href={`/h/${hub.id}`} className={buttonClass('secondary', 'sm')}>
-                    Open
-                  </Link>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <HubSearchList initialHubs={hubs} />
         )}
       </div>
     </div>

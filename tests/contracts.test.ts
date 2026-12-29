@@ -4,6 +4,7 @@ import {
   emailSchema,
   passwordSchema,
   createHubSchema,
+  hubSearchQuerySchema,
   createRoomSchema,
   createInviteSchema,
   createMessageSchema,
@@ -85,6 +86,13 @@ describe('Contracts & Schema Validation', () => {
           name: 'A',
         }).success,
       ).toBe(false);
+    });
+
+    it('validates and trims Hub search queries', () => {
+      expect(hubSearchQuerySchema.parse(undefined)).toBeUndefined();
+      expect(hubSearchQuerySchema.parse('  design  ')).toBe('design');
+      expect(hubSearchQuerySchema.safeParse('a'.repeat(80)).success).toBe(true);
+      expect(hubSearchQuerySchema.safeParse('a'.repeat(81)).success).toBe(false);
     });
 
     it('validates room creation parameters', () => {

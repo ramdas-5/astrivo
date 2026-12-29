@@ -111,6 +111,13 @@ export const createHubSchema = z.object({
   description: z.string().trim().max(280, 'Description must be 280 characters or fewer.').optional(),
 });
 
+/** Optional search term for filtering the viewer's Hubs by name. */
+export const hubSearchQuerySchema = z
+  .string()
+  .trim()
+  .max(80, 'Search terms must be 80 characters or fewer.')
+  .optional();
+
 export const updateHubSchema = z.object({
   name: z.string().trim().min(2).max(60).optional(),
   description: z.string().trim().max(280).nullable().optional(),
