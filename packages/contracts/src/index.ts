@@ -362,6 +362,14 @@ export interface CategoryDto {
   rooms: RoomDto[];
 }
 
+export interface VoiceParticipantDto {
+  userId: string;
+  displayName: string;
+  username: string;
+  color: string;
+  joinedAt: string;
+}
+
 export interface MemberDto {
   userId: string;
   username: string;

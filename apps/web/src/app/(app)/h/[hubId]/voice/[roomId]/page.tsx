@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import {
   AppError,
   getRoomAccessWithHub,
+  listVoiceParticipants,
   mediaConfigured,
   requireHubAccess,
   requireRoomPermission,
@@ -47,8 +48,9 @@ export default async function VoiceRoomPage({
     if (!permissions.connect) notFound();
 
     const me = appShell.me;
+    const participants = await listVoiceParticipants(db, roomId, session.user.id, access);
 
-    data = { access, permissions, me };
+    data = { access, permissions, me, participants };
   } catch (error) {
     if (error instanceof AppError) notFound();
     throw error;
@@ -56,11 +58,13 @@ export default async function VoiceRoomPage({
 
   return (
     <VoiceRoomView
+      key={roomId}
       room={data.access.room}
       hub={{ id: data.access.hub.hub.id, name: data.access.hub.hub.name }}
       me={{ id: data.me.id, displayName: data.me.displayName, color: data.me.color }}
       permissions={data.permissions}
       mediaAvailable={mediaConfigured()}
+      initialParticipants={data.participants}
     />
   );
 }

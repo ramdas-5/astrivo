@@ -45,6 +45,12 @@ const TRACK_SOURCE = {
   screenShare: 'screen_share',
 } as const;
 
+export interface VoiceJoinCapabilities {
+  microphone: boolean;
+  camera: boolean;
+  screen: boolean;
+}
+
 interface VoiceApi {
   activeRoom: ActiveVoiceRoom | null;
   status: VoiceStatus;
@@ -57,10 +63,7 @@ interface VoiceApi {
   busy: boolean;
   livekitRoom: Room | null;
   version: number;
-  join: (
-    room: ActiveVoiceRoom,
-    options: { microphone: boolean; camera: boolean; screen: boolean },
-  ) => Promise<void>;
+  join: (room: ActiveVoiceRoom, capabilities: VoiceJoinCapabilities) => Promise<void>;
   leave: () => Promise<void>;
   toggleMicrophone: () => Promise<void>;
   toggleCamera: () => Promise<void>;
@@ -195,10 +198,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const join = useCallback(
-    async (
-      target: ActiveVoiceRoom,
-      options: { microphone: boolean; camera: boolean; screen: boolean },
-    ) => {
+    async (target: ActiveVoiceRoom, capabilities: VoiceJoinCapabilities) => {
       if (roomRef.current) {
         await leave();
       }
@@ -207,17 +207,19 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       setStatus('connecting');
       setActiveRoom(target);
       activeRef.current = target;
+      let participationRequested = false;
 
       try {
         const grant = await apiFetch<MediaGrantDto>('/media/token', {
           method: 'POST',
           body: JSON.stringify({
             roomId: target.roomId,
-            publishMicrophone: options.microphone,
-            publishCamera: options.camera,
-            publishScreen: options.screen,
+            publishMicrophone: capabilities.microphone,
+            publishCamera: capabilities.camera,
+            publishScreen: capabilities.screen,
           }),
         });
+        participationRequested = true;
 
         const { Room, RoomEvent } = await import('livekit-client');
         const room: Room = new Room({
@@ -254,21 +256,13 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         await room.connect(grant.url, grant.token);
         setLivekitRoom(room);
         setGrants(grant.grants);
+        // Token grants are the ceiling, not an instruction to publish. Joining
+        // never requests device permissions or starts tracks; the participant
+        // turns microphone, camera and screen on explicitly from the controls.
+        setMicrophone(false);
+        setCamera(false);
+        setScreen(false);
         setStatus('connected');
-
-        // Token grants are the ceiling; enabling is the participant's choice.
-        if (grant.grants.microphone && options.microphone) {
-          await room.localParticipant.setMicrophoneEnabled(true);
-        }
-        if (grant.grants.camera && options.camera) {
-          await room.localParticipant.setCameraEnabled(true);
-        }
-        if (grant.grants.screen && options.screen) {
-          await room.localParticipant.setScreenShareEnabled(true);
-        }
-        setMicrophone(grant.grants.microphone && options.microphone);
-        setCamera(grant.grants.camera && options.camera);
-        setScreen(grant.grants.screen && options.screen);
         bump();
       } catch (caught) {
         roomRef.current?.disconnect();
@@ -277,6 +271,17 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         setActiveRoom(null);
         activeRef.current = null;
         setGrants(null);
+        setMicrophone(false);
+        setCamera(false);
+        setScreen(false);
+        if (participationRequested) {
+          // Token issuance records participation before the WebRTC handshake;
+          // close that record if the connection did not complete.
+          void apiFetch('/media/disconnect', {
+            method: 'POST',
+            body: JSON.stringify({ roomId: target.roomId }),
+          }).catch(() => undefined);
+        }
         if (caught instanceof ApiError && caught.code === 'MEDIA_NOT_CONFIGURED') {
           setStatus('unconfigured');
           setError(caught.message);
@@ -285,7 +290,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
           setError(
             caught instanceof Error
               ? caught.message
-              : 'Could not join the voice room. Check your microphone permission.',
+              : 'Could not join the voice room. Check your connection and try again.',
           );
         }
       } finally {

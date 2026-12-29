@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AudioLines,
   Camera,
@@ -11,16 +11,17 @@ import {
   MonitorUp,
   PhoneOff,
   PlugZap,
-  Video,
 } from 'lucide-react';
-import type { RoomDto } from '@astrivo/contracts';
+import type { RoomDto, VoiceParticipantDto } from '@astrivo/contracts';
 import { useVoice } from '@/components/voice/voice-provider';
 import { ParticipantTile, ScreenShareTile } from '@/components/voice/voice-tile';
+import { apiFetch } from '@/lib/api-client';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InlineAlert } from '@/components/ui/empty-state';
-import { cn } from '@/lib/utils';
+
+const PREVIEW_REFRESH_MS = 8000;
 
 interface VoiceRoomProps {
   room: RoomDto;
@@ -28,6 +29,7 @@ interface VoiceRoomProps {
   me: { id: string; displayName: string; color: string };
   permissions: { connect: boolean; speak: boolean; camera: boolean; screen: boolean };
   mediaAvailable: boolean;
+  initialParticipants: VoiceParticipantDto[];
 }
 
 export function VoiceRoomView({
@@ -36,11 +38,10 @@ export function VoiceRoomView({
   me,
   permissions,
   mediaAvailable,
+  initialParticipants,
 }: VoiceRoomProps) {
   const voice = useVoice();
-  const [joinMic, setJoinMic] = useState(permissions.speak);
-  const [joinCamera, setJoinCamera] = useState(false);
-  const [joinScreen, setJoinScreen] = useState(false);
+  const [previewParticipants, setPreviewParticipants] = useState(initialParticipants);
 
   const connectedHere =
     voice.activeRoom?.roomId === room.id && voice.status === 'connected';
@@ -49,10 +50,30 @@ export function VoiceRoomView({
   const roster = connectedHere ? voice.participants : [];
   const shareParticipant = roster.find((participant) => participant.screen);
 
+  // While previewing, keep the participant list fresh without connecting to
+  // the media room or asking for device permissions.
+  useEffect(() => {
+    if (connectedHere) return;
+    let cancelled = false;
+    const refresh = () => {
+      void apiFetch<VoiceParticipantDto[]>(`/rooms/${room.id}/voice`, { cache: 'no-store' })
+        .then((rows) => {
+          if (!cancelled) setPreviewParticipants(rows);
+        })
+        .catch(() => undefined);
+    };
+    refresh();
+    const timer = window.setInterval(refresh, PREVIEW_REFRESH_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [connectedHere, room.id]);
+
   async function join() {
     await voice.join(
       { roomId: room.id, hubId: hub.id, name: room.name },
-      { microphone: joinMic, camera: joinCamera, screen: joinScreen },
+      { microphone: permissions.speak, camera: permissions.camera, screen: permissions.screen },
     );
   }
 
@@ -64,7 +85,10 @@ export function VoiceRoomView({
           <div>
             <h1 className="text-body-strong font-semibold">{room.name}</h1>
             <p className="text-caption text-muted">
-              {hub.name} · {connectedHere ? `${roster.length} connected` : 'Voice room'}
+              {hub.name} ·{' '}
+              {connectedHere
+                ? `${roster.length} connected`
+                : `${previewParticipants.length} in room`}
             </p>
           </div>
         </div>
@@ -86,7 +110,8 @@ export function VoiceRoomView({
             <p className="text-meta text-ink-secondary">{room.topic}</p>
           ) : (
             <p className="text-meta text-muted">
-              A live voice room. Joining requests microphone access only when you choose it.
+              A live voice room. Join first; microphone, camera and screen stay off until you turn
+              them on.
             </p>
           )}
 
@@ -184,64 +209,76 @@ export function VoiceRoomView({
             </>
           ) : (
             <div className="grid gap-5 lg:grid-cols-[1.05fr_0.95fr]">
-              <section className="flex flex-col items-center justify-center gap-4 rounded-md border border-line/35 bg-surface p-8">
-                <span className="relative">
-                  <Avatar name={me.displayName} color={me.color} size="xl" />
-                  <span className="absolute -bottom-1 -right-1 grid size-7 place-items-center rounded-pill border border-line/50 bg-surface text-ink-secondary">
-                    <AudioLines className="size-3.5" aria-hidden="true" />
+              <section
+                aria-labelledby="voice-participants-heading"
+                className="flex flex-col gap-4 rounded-md border border-line/35 bg-surface p-5"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h2 id="voice-participants-heading" className="text-section font-semibold">
+                      In this room
+                    </h2>
+                    <p className="mt-1 text-caption text-muted">
+                      People currently connected to this voice room.
+                    </p>
+                  </div>
+                  <span aria-live="polite">
+                    <Badge tone={previewParticipants.length > 0 ? 'accent' : 'neutral'}>
+                      {previewParticipants.length}{' '}
+                      {previewParticipants.length === 1 ? 'person' : 'people'}
+                    </Badge>
                   </span>
-                </span>
-                <div className="text-center">
-                  <p className="text-meta font-medium">{me.displayName}</p>
-                  <p className="text-caption text-muted">
-                    {connectingHere ? 'Connecting…' : 'Not connected'}
-                  </p>
                 </div>
-                {connectingHere ? (
-                  <p className="text-caption text-muted">Negotiating media with LiveKit…</p>
+
+                {previewParticipants.length === 0 ? (
+                  <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-sm border border-dashed border-line/40 px-4 py-10 text-center">
+                    <AudioLines className="size-6 text-muted" aria-hidden="true" />
+                    <p className="text-meta font-medium">No one is here yet</p>
+                    <p className="max-w-xs text-caption text-muted">
+                      Be the first to join this voice room.
+                    </p>
+                  </div>
                 ) : (
-                  <p className="max-w-xs text-center text-caption text-muted">
-                    Your camera stays off until you turn it on. Astrivo never fabricates participants
-                    or tracks.
-                  </p>
+                  <ul className="flex flex-col gap-2" aria-label="People in this voice room">
+                    {previewParticipants.map((participant) => (
+                      <li
+                        key={participant.userId}
+                        className="flex items-center gap-3 rounded-sm border border-line/30 bg-canvas px-3 py-2.5"
+                      >
+                        <Avatar name={participant.displayName} color={participant.color} />
+                        <div className="min-w-0 flex-1">
+                          <p className="flex flex-wrap items-center gap-2 text-meta font-medium">
+                            <span className="truncate">{participant.displayName}</span>
+                            {participant.userId === me.id ? <Badge tone="accent">You</Badge> : null}
+                          </p>
+                          <p className="truncate text-caption text-muted">@{participant.username}</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
                 )}
               </section>
 
-              <section className="flex flex-col gap-4 rounded-md border border-line/35 bg-surface p-5">
+              <section
+                aria-labelledby="join-voice-heading"
+                className="flex flex-col gap-4 rounded-md border border-line/35 bg-surface p-5"
+              >
                 <div>
-                  <h2 className="text-section font-semibold">Before you join</h2>
+                  <h2 id="join-voice-heading" className="text-section font-semibold">
+                    Join voice room
+                  </h2>
                   <p className="mt-1 text-meta text-muted">
-                    Choose what to publish. You can change this after joining.
+                    You join with your microphone, camera and screen off. Turn them on from the call
+                    controls whenever you are ready; your browser asks for permission only at that
+                    moment.
                   </p>
                 </div>
 
-                <fieldset className="flex flex-col gap-3" disabled={!mediaAvailable}>
-                  <legend className="sr-only">Publish on join</legend>
-                  <ToggleRow
-                    checked={joinMic}
-                    onChange={setJoinMic}
-                    disabled={!permissions.speak}
-                    icon={<Mic className="size-4" aria-hidden="true" />}
-                    label="Microphone"
-                    hint={permissions.speak ? 'Requested only after you join.' : 'Your role cannot speak here.'}
-                  />
-                  <ToggleRow
-                    checked={joinCamera}
-                    onChange={setJoinCamera}
-                    disabled={!permissions.camera}
-                    icon={<Video className="size-4" aria-hidden="true" />}
-                    label="Camera"
-                    hint={permissions.camera ? 'Publishes video to everyone in the room.' : 'Your role cannot publish video here.'}
-                  />
-                  <ToggleRow
-                    checked={joinScreen}
-                    onChange={setJoinScreen}
-                    disabled={!permissions.screen}
-                    icon={<MonitorUp className="size-4" aria-hidden="true" />}
-                    label="Share screen"
-                    hint={permissions.screen ? 'Your browser will ask which surface to share.' : 'Your role cannot share a screen here.'}
-                  />
-                </fieldset>
+                {!permissions.speak && !permissions.camera && !permissions.screen ? (
+                  <p className="rounded-sm border border-line/30 bg-canvas px-3 py-2 text-caption text-muted">
+                    Your role can listen in this room but cannot publish microphone, camera or screen.
+                  </p>
+                ) : null}
 
                 <Button
                   size="lg"
@@ -252,6 +289,12 @@ export function VoiceRoomView({
                 >
                   {mediaAvailable ? 'Join voice room' : 'Media unavailable'}
                 </Button>
+
+                {connectingHere ? (
+                  <p role="status" className="text-caption text-muted">
+                    Negotiating media with LiveKit…
+                  </p>
+                ) : null}
 
                 {!mediaAvailable ? (
                   <p className="flex items-start gap-2 text-caption text-warning">
@@ -267,6 +310,10 @@ export function VoiceRoomView({
             <h2 className="text-meta font-semibold">How this room behaves</h2>
             <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-caption text-muted">
               <li>Media travels over WebRTC through LiveKit; Astrivo only issues scoped grants.</li>
+              <li>
+                Microphone, camera and screen permissions are requested only when you turn those
+                controls on.
+              </li>
               <li>Leaving ends your participation. Closing the tab may keep your seat until the gateway revalidates.</li>
               <li>Hub moderators can remove you from voice when they kick or ban you.</li>
               <li>No participant, speaking indicator or video frame is simulated.</li>
@@ -283,45 +330,5 @@ function VolumeIcon() {
     <span className="grid size-9 place-items-center rounded-sm border border-accent/20 bg-accent/10 text-accent">
       <AudioLines className="size-4" aria-hidden="true" />
     </span>
-  );
-}
-
-function ToggleRow({
-  checked,
-  onChange,
-  disabled,
-  icon,
-  label,
-  hint,
-}: {
-  checked: boolean;
-  onChange: (value: boolean) => void;
-  disabled?: boolean;
-  icon: React.ReactNode;
-  label: string;
-  hint: string;
-}) {
-  return (
-    <label
-      className={cn(
-        'flex items-start gap-3 rounded-sm border border-line/35 bg-canvas px-3 py-2.5',
-        disabled && 'opacity-60',
-      )}
-    >
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-        disabled={disabled}
-        className="mt-1 size-4 accent-[var(--ast-accent)]"
-      />
-      <span className="flex-1">
-        <span className="flex items-center gap-2 text-meta">
-          {icon}
-          {label}
-        </span>
-        <span className="mt-0.5 block text-caption text-muted">{hint}</span>
-      </span>
-    </label>
   );
 }

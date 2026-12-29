@@ -1,11 +1,11 @@
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { rooms, users, voiceParticipation, voiceSessions, type Database } from '@astrivo/database';
-import type { MediaGrantDto } from '@astrivo/contracts';
+import type { MediaGrantDto, VoiceParticipantDto } from '@astrivo/contracts';
 import { hasPermission } from '@astrivo/permissions';
 import { AccessToken, RoomServiceClient, TrackSource } from 'livekit-server-sdk';
 import { livekitConfig } from '../env';
 import { AppError, conflict, forbidden } from '../errors';
-import { getRoomAccess, requireRoomPermission } from '../access';
+import { getRoomAccess, requireRoomPermission, type RoomAccess } from '../access';
 
 export interface MediaTokenInput {
   roomId: string;
@@ -250,8 +250,13 @@ export async function removeUserFromVoice(
 }
 
 /** Who is currently recorded as present in a voice room (authorized viewers). */
-export async function listVoiceParticipants(db: Database, roomId: string, viewerId: string) {
-  const access = await getRoomAccess(db, roomId, viewerId);
+export async function listVoiceParticipants(
+  db: Database,
+  roomId: string,
+  viewerId: string,
+  accessInput?: RoomAccess | null,
+): Promise<VoiceParticipantDto[]> {
+  const access = accessInput ?? (await getRoomAccess(db, roomId, viewerId));
   requireRoomPermission(access, 'room.view');
 
   const rows = await db

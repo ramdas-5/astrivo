@@ -317,3 +317,38 @@ Removed the duplicate `/api/v1` prefix from all client `apiFetch` call sites:
 | `pnpm test` | **PASSED** | 6 test files, 35 tests passed, 0 failed. |
 | Invite API/SSR smoke (`localhost:3000`) | **PASSED** | As owner: create invite → 200 with code and invite id; list includes it; public preview valid; `/invite/:code` SSR shows Study Circle and Accept Invite; another user accepted → membership confirmed; leaver restored state; owner revoked → 200; preview then reports revoked; `/h/:id/invites` SSR renders. |
 | Browser interaction test | **NOT RUN** | Client-side dialog/copy/accept flow verified through the underlying API endpoints and SSR only. |
+
+## Voice room join and device permissions (2026-12-29)
+
+Changed the voice room flow so entering a voice room never asks for microphone, camera
+or screen permissions up front.
+
+### Implementation
+
+- **Room preview** (`apps/web/src/components/voice/voice-room.tsx`): the pre-join page
+  shows who is currently in the room and the participant count (refreshed every 8s from
+  `GET /api/v1/rooms/:roomId/voice`), with a single **Join voice room** button. The
+  previous capability checkboxes and publish-on-join defaults were removed.
+- **Join** (`apps/web/src/components/voice/voice-provider.tsx`): the media token still
+  requests the role's publish capabilities as a ceiling, but joining only connects to
+  LiveKit with microphone, camera and screen off. No device permission is requested and
+  no track is published until the participant turns a control on.
+- **On-demand permissions**: existing Mic, Camera and Screen controls call
+  `setMicrophoneEnabled`, `setCameraEnabled` and `setScreenShareEnabled` when clicked;
+  the browser asks for permission only at that point, and subsequent clicks toggle the
+  track on/off. Controls stay disabled when the role's grant does not allow publishing.
+- **Participants API** (`packages/core/src/services/media.ts`,
+  `packages/contracts/src/index.ts`): `listVoiceParticipants` accepts a precomputed
+  `RoomAccess`, and the voice room page loads initial participants server-side through
+  the same authorized endpoint contract (`VoiceParticipantDto`). Only connected
+  participants are recorded; merely opening the page does not add the viewer.
+
+### Verification (voice room pass)
+
+| Command / check | Result | Details |
+| --- | --- | --- |
+| `pnpm typecheck` | **PASSED** | 0 errors across all 6 workspace packages. |
+| `pnpm lint` | **PASSED** | ESLint 0 errors/warnings. |
+| `pnpm test` | **PASSED** | 6 test files, 35 tests passed, 0 failed. |
+| Voice room API/SSR smoke (`localhost:3000`) | **PASSED** | Unauthenticated `GET /rooms/:id/voice` → 401; member request → 200 empty list; `/h/:hubId/voice/:roomId` SSR 200 with “In this room”, participant count, “Join voice room” and no checkboxes or “Publish on join”; loading the page left participants empty; `POST /media/token` returned microphone/camera/screen grants and made the user appear in the participant list; `POST /media/disconnect` removed them again. |
+| Browser interaction test | **NOT RUN** | Actual browser permission prompts and WebRTC media toggles were not exercised in a browser; verified through API and SSR only. |
