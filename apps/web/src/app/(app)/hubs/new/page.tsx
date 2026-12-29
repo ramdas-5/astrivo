@@ -12,7 +12,8 @@ export default async function NewHubPage() {
       <div className="mx-auto w-full max-w-xl px-4 py-10 sm:px-6">
         <h1 className="text-page font-semibold">Create a Hub</h1>
         <p className="mt-2 text-meta text-muted">
-          Name it, add a description, and you are in. You can change these settings later. Hubs are invite-only.
+          Name it, add a description, and you are in. Hubs are private by default; make one
+          public to list it in Search. You can change these settings later.
         </p>
         <div className="mt-6 rounded-md border border-line/35 bg-surface p-5">
           <CreateHubForm />

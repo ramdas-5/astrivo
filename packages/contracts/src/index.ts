@@ -102,6 +102,9 @@ export const changePasswordSchema = z.object({
  * Hubs, rooms, invites, members
  * ──────────────────────────────────────────────────────────────────────────── */
 
+export const hubVisibilitySchema = z.enum(['private', 'public']);
+export type HubVisibility = z.infer<typeof hubVisibilitySchema>;
+
 export const createHubSchema = z.object({
   name: z
     .string()
@@ -109,18 +112,23 @@ export const createHubSchema = z.object({
     .min(2, 'Hub name must be at least 2 characters.')
     .max(60, 'Hub name must be 60 characters or fewer.'),
   description: z.string().trim().max(280, 'Description must be 280 characters or fewer.').optional(),
+  visibility: hubVisibilitySchema.default('private'),
 });
 
-/** Optional search term for filtering the viewer's Hubs by name. */
-export const hubSearchQuerySchema = z
+/** Optional search term for discovery (Hubs by name, people by username/display name). */
+export const searchQuerySchema = z
   .string()
   .trim()
   .max(80, 'Search terms must be 80 characters or fewer.')
   .optional();
 
+export const searchScopeSchema = z.enum(['all', 'hubs', 'users']).default('all');
+export type SearchScope = z.infer<typeof searchScopeSchema>;
+
 export const updateHubSchema = z.object({
   name: z.string().trim().min(2).max(60).optional(),
   description: z.string().trim().max(280).nullable().optional(),
+  visibility: hubVisibilitySchema.optional(),
 });
 
 export const createCategorySchema = z.object({
@@ -289,9 +297,50 @@ export interface HubSummaryDto {
   slug: string;
   description: string | null;
   iconKey: string;
+  visibility: HubVisibility;
   memberCount: number;
   isOwner: boolean;
   roleName: string | null;
+}
+
+export interface HubDirectoryDto {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  iconKey: string;
+  visibility: HubVisibility;
+  memberCount: number;
+  isMember: boolean;
+  isOwner: boolean;
+}
+
+export interface UserSummaryDto {
+  id: string;
+  username: string;
+  displayName: string;
+  color: string;
+  bio: string | null;
+}
+
+export interface PublicProfileDto extends UserSummaryDto {
+  pronouns: string | null;
+  location: string | null;
+  links: string[];
+  joinedAt: string;
+}
+
+export interface SearchResultsDto {
+  query: string;
+  scope: SearchScope;
+  hubs: HubDirectoryDto[];
+  users: UserSummaryDto[];
+}
+
+export interface JoinHubResultDto {
+  hubId: string;
+  hubName: string;
+  alreadyMember: boolean;
 }
 
 export interface RoomDto {

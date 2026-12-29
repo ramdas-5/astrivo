@@ -37,7 +37,7 @@ export default async function HubAdminLayout({
       <div className="mb-6 flex flex-col gap-1 border-b border-line/30 pb-4">
         <h1 className="text-page font-semibold tracking-tight text-ink">Hub Management</h1>
         <p className="text-meta text-muted">
-          Rooms, roles, members and invitations for {access.hub.name}.
+          Rooms, roles, members, visibility and invitations for {access.hub.name}.
         </p>
       </div>
 

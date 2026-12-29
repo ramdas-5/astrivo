@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { Database } from '@astrivo/database';
+import type { HubVisibility } from '@astrivo/contracts';
 import {
   hasPermission,
   type Permission,
@@ -26,6 +27,7 @@ export interface HubAccess {
     name: string;
     slug: string;
     description: string | null;
+    visibility: HubVisibility;
     iconKey: string;
   };
   membershipStatus: MembershipStatus | null;
@@ -58,6 +60,7 @@ type HubAccessRow = {
   hub_name: string;
   slug: string;
   hub_description: string | null;
+  hub_visibility: string;
   icon_key: string;
   membership_status: string | null;
   has_ban: boolean;
@@ -79,6 +82,7 @@ function hubAccessColumns(userId: string) {
     h.name AS hub_name,
     h.slug,
     h.description AS hub_description,
+    h.visibility::text AS hub_visibility,
     h.icon_key,
     (
       SELECT hm.membership_status::text
@@ -156,6 +160,7 @@ function buildHubAccess(row: HubAccessRow, userId: string): HubAccess {
       name: row.hub_name,
       slug: row.slug,
       description: row.hub_description,
+      visibility: row.hub_visibility === 'public' ? 'public' : 'private',
       iconKey: row.icon_key,
     },
     membershipStatus,

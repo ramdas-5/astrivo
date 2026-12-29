@@ -9,6 +9,7 @@ export * from './rate-limit';
 
 export * from './services/audit';
 export * from './services/hubs';
+export * from './services/discovery';
 export * from './services/rooms';
 export * from './services/messages';
 export * from './services/invites';

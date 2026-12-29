@@ -1,13 +1,12 @@
-import { createHubSchema, hubSearchQuerySchema } from '@astrivo/contracts';
+import { createHubSchema } from '@astrivo/contracts';
 import { createHub, listHubs } from '@astrivo/core';
-import { db, defineProtectedRoute, enforceRateLimit, readJson, readSearchParam } from '@/lib/http';
+import { db, defineProtectedRoute, enforceRateLimit, readJson } from '@/lib/http';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export const GET = defineProtectedRoute(async (request, { user }) => {
-  const query = hubSearchQuerySchema.parse(readSearchParam(request, 'q', 200) ?? undefined);
-  return listHubs(db(), user.id, query);
+export const GET = defineProtectedRoute(async (_request, { user }) => {
+  return listHubs(db(), user.id);
 });
 
 export const POST = defineProtectedRoute(async (request, { user }) => {

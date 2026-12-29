@@ -28,10 +28,13 @@ export default async function HubLayout({
             description={
               result.reason === 'missing'
                 ? 'It may have been deleted, or the link is wrong.'
-                : 'It may be private, or you may have left or been removed.'
+                : 'It may be private, or you may have left or been removed. Public Hubs can be found in Search.'
             }
             action={
               <div className="flex flex-wrap justify-center gap-2">
+                <Link href="/search">
+                  <Button variant="secondary">Search Hubs</Button>
+                </Link>
                 <Link href="/hubs">
                   <Button variant="secondary">Your Hubs</Button>
                 </Link>

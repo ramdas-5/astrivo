@@ -26,7 +26,12 @@ export default async function HubHomePage({ params }: { params: Promise<{ hubId:
                 {hub.name.slice(0, 2).toUpperCase()}
               </span>
               <div>
-                <h1 className="text-page font-semibold">{hub.name}</h1>
+                <h1 className="flex flex-wrap items-center gap-2 text-page font-semibold">
+                  {hub.name}
+                  <Badge tone={hub.visibility === 'public' ? 'success' : 'neutral'}>
+                    {hub.visibility === 'public' ? 'Public' : 'Private'}
+                  </Badge>
+                </h1>
                 <p className="mt-1 flex flex-wrap items-center gap-3 text-caption text-muted">
                   <span className="flex items-center gap-1">
                     <UsersRound className="size-3.5" aria-hidden="true" /> {memberCount}{' '}

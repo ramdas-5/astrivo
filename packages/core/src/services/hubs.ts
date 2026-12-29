@@ -1,4 +1,4 @@
-import { and, desc, eq, ilike, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import {
   categories,
   hubMembers,
@@ -9,7 +9,7 @@ import {
   rooms,
   type Database,
 } from '@astrivo/database';
-import type { HubSummaryDto } from '@astrivo/contracts';
+import type { HubSummaryDto, HubVisibility } from '@astrivo/contracts';
 import { SYSTEM_ROLE_TEMPLATES, hasPermission, type Permission } from '@astrivo/permissions';
 import { forbidden, conflict, notFound, validation } from '../errors';
 import { getHubAccess, requireHubAccess, type HubAccess } from '../access';
@@ -18,6 +18,7 @@ import { recordAudit } from './audit';
 export interface CreateHubInput {
   name: string;
   description?: string;
+  visibility?: HubVisibility;
 }
 
 export function slugify(value: string): string {
@@ -55,19 +56,12 @@ const myRoleNameSql = (userId: string) => sql<string | null>`(
   order by hr.priority desc limit 1
 )`;
 
-/** Escape LIKE wildcards so a Hub search matches the user's text literally. */
-function escapeLikePattern(value: string): string {
+/** Escape LIKE wildcards so a search matches the user's text literally. */
+export function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, (character) => `\\${character}`);
 }
 
-export async function listHubs(
-  db: Database,
-  userId: string,
-  query?: string,
-): Promise<HubSummaryDto[]> {
-  const term = query?.trim() ?? '';
-  const namePattern = term ? `%${escapeLikePattern(term)}%` : null;
-
+export async function listHubs(db: Database, userId: string): Promise<HubSummaryDto[]> {
   const rows = await db
     .select({
       id: hubs.id,
@@ -75,6 +69,7 @@ export async function listHubs(
       slug: hubs.slug,
       description: hubs.description,
       iconKey: hubs.iconKey,
+      visibility: hubs.visibility,
       ownerId: hubs.ownerId,
       memberCount: memberCountSql,
       roleName: myRoleNameSql(userId),
@@ -86,7 +81,6 @@ export async function listHubs(
         eq(hubMembers.userId, userId),
         eq(hubMembers.membershipStatus, 'active'),
         isNull(hubs.deletedAt),
-        namePattern ? ilike(hubs.name, namePattern) : undefined,
       ),
     )
     .orderBy(desc(hubMembers.joinedAt));
@@ -97,6 +91,7 @@ export async function listHubs(
     slug: row.slug,
     description: row.description,
     iconKey: row.iconKey,
+    visibility: row.visibility,
     memberCount: Number(row.memberCount ?? 0),
     isOwner: row.ownerId === userId,
     roleName: row.roleName ?? null,
@@ -118,6 +113,7 @@ export async function createHub(
         name: input.name.trim(),
         slug,
         description: input.description?.trim() || null,
+        visibility: input.visibility ?? 'private',
       })
       .returning({ id: hubs.id });
     if (!hub) throw new Error('Failed to create Hub');
@@ -209,6 +205,7 @@ export async function createHub(
     slug,
     description: input.description?.trim() || null,
     iconKey: 'orbit',
+    visibility: input.visibility ?? 'private',
     memberCount: 1,
     isOwner: true,
     roleName: 'Owner',
@@ -225,7 +222,7 @@ export async function updateHub(
   db: Database,
   hubId: string,
   userId: string,
-  input: { name?: string; description?: string | null },
+  input: { name?: string; description?: string | null; visibility?: HubVisibility },
 ): Promise<void> {
   const access = await getHubAccess(db, hubId, userId);
   requireHubAccess(access, 'hub.manage');
@@ -233,6 +230,7 @@ export async function updateHub(
   const values: Record<string, unknown> = { updatedAt: new Date() };
   if (input.name !== undefined) values.name = input.name.trim();
   if (input.description !== undefined) values.description = input.description?.trim() || null;
+  if (input.visibility !== undefined) values.visibility = input.visibility;
 
   await db.update(hubs).set(values).where(eq(hubs.id, hubId));
   await recordAudit(db, {

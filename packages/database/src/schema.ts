@@ -25,6 +25,7 @@ export const membershipStatusEnum = pgEnum('membership_status', [
   'banned',
 ]);
 export const roomKindEnum = pgEnum('room_kind', ['text', 'voice']);
+export const hubVisibilityEnum = pgEnum('hub_visibility', ['private', 'public']);
 export const permissionEffectEnum = pgEnum('permission_effect', ['allow', 'deny']);
 export const overrideSubjectEnum = pgEnum('override_subject', ['role', 'user']);
 export const themeEnum = pgEnum('theme', ['dark', 'light', 'system']);
@@ -115,6 +116,7 @@ export const hubs = pgTable(
     name: text('name').notNull(),
     slug: text('slug').notNull(),
     description: text('description'),
+    visibility: hubVisibilityEnum('visibility').notNull().default('private'),
     iconKey: text('icon_key').notNull().default('orbit'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

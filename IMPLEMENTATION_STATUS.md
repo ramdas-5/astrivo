@@ -1,6 +1,6 @@
 # Astrivo Implementation Status
 
-Last updated: 2026-12-28
+Last updated: 2026-12-29
 Platform: **Astrivo — A Universe Where Chats and Voices Meet**
 
 This delivery intentionally trims the repository to the core product loop:
@@ -10,7 +10,8 @@ This delivery intentionally trims the repository to the core product loop:
 
 ### Core vertical slices retained
 - **Auth**: register, login (email or username), logout, session cookie verification.
-- **Hubs**: create, invite-link join, leave, delete (owner confirmation), invite preview/create/revoke, member listing, role assignment, kick, ban, unban.
+- **Hubs**: create (private by default or public), visibility management, invite-link join, public directory join, leave, delete (owner confirmation), invite preview/create/revoke, member listing, role assignment, kick, ban, unban.
+- **Discovery & Search**: `/search` directory of available public Hubs, Hub name search, people search by username/display name, `/u/[username]` public profiles, `/discover` alias.
 - **Rooms**: categories and text/voice rooms with server-side permission checks and room-level permission overrides.
 - **Persistent chat**: HTTP history/send/edit/delete and authenticated Socket.IO realtime delivery, client nonce deduplication, outbox fan-out, read cursors, typing indicators.
 - **Voice/video/screen**: LiveKit token issuance with least-privilege grants; honest unconfigured-media state; disconnect endpoint; server-authorized grants.
@@ -19,15 +20,15 @@ This delivery intentionally trims the repository to the core product loop:
 - **Health endpoints**: web live/ready and realtime gateway live/ready.
 
 ### Removed from the earlier over-built scope (files, routes, APIs, schema and UI)
-- Direct messages and conversations, notifications, blocks, search, discovery/public Hubs, friends, activity feed.
-- Public profiles (`/u/[username]`), future pages (`orbits`, `pulse`, `nova`, `spaces`, `constellations`), platform `/admin` and `/admin/trust`.
+- Direct messages and conversations, notifications, blocks, friends, activity feed.
+- Future pages (`orbits`, `pulse`, `nova`, `spaces`, `constellations`), platform `/admin` and `/admin/trust`.
 - Marketing pages (`features`, `help`, `status`), Hub `events`, `media`, `welcome`, `report`.
 - Hub admin `analytics`, `appearance`, `audit`, `integrations`, `moderation`, `ownership`.
 - Hub timeouts (`hubTimeouts`), `moderationActions` / `moderationReports`, message reactions and replies.
 - Auth extras: email verification (and `emailVerifiedAt`), forgot/reset password, auth challenge, dev mailbox, `nodemailer`.
 - Settings extras: privacy/sessions, notifications, accessibility, blocked users, data export/deletion request.
 - Feature flags (`featureFlags()`, all `FEATURE_*` env vars) and removed email env vars.
-- Hub `visibility` (Hubs are now invite-only everywhere) and realtime presence (`presence:set` / `presence:changed`).
+- Realtime presence (`presence:set` / `presence:changed`). Hub `visibility` was reintroduced for discovery on 2026-12-29 with existing Hubs defaulting to private; invite-only remains the default for new Hubs.
 - Unused schema tables/enums and stale dependencies (`nodemailer`, `@types/nodemailer`), with lockfile updated.
 - Removed permissions: `hub.audit.view`, `moderation.view`, `moderation.report`, `message.react`, `message.attach`, `voice.moderate`.
 
@@ -176,7 +177,11 @@ troubleshooting, Docker Hub fallback, and security checklist.
 | 512 MB container boot smoke | **PASSED** | With `--memory=512m`, `/api/v1/health/live` and `/health/live` returned 200, Socket.IO polling handshake returned `0{"sid":...}`, idle memory ~234 MiB. Database-backed ready checks were intentionally not exercised (no production DB). |
 | Windows local Docker line-ending check | **FIXED IN GUIDE** | CRLF `deploy/start.sh` from a Windows worktree checkout caused exit 127 (`astrivo-start: not found`); documented `sed -i 's/\r$//' deploy/start.sh` for Windows local Docker fallback. Render's Linux checkout uses LF. |
 
-## Hub name search (2026-12-29)
+## Hub name search (2026-12-29) — superseded
+
+> Superseded by **Discovery & Search** below. The own-Hub-only filter on `/hubs`
+> was rejected as the wrong feature; its `hubSearchQuerySchema`, `?q=` handling,
+> and `HubSearchList` component were removed.
 
 Added a search option on **Your Hubs** (`/hubs`) to find the signed-in user's Hubs by
 name. Hubs remain private to their members because there is no public Hub directory;
@@ -200,3 +205,55 @@ the search query is scoped by active membership on the server.
 | `pnpm lint` | **PASSED** | ESLint 0 errors/warnings. |
 | `pnpm test` | **PASSED** | 5 test files, 33 tests passed (1 new Hub search schema test). |
 | Local API/UI smoke (`localhost:3000`) | **PASSED** | Signed in as demo user: `GET /api/v1/hubs` returned 3 Hubs; `?q=STUDY` returned only `Study Circle` (case-insensitive); `?q=%` returned none (wildcard escaped); 81-char query returned 400; unauthenticated request returned 401; `/hubs` SSR HTML contains the "Search Hubs by name" label and input. |
+
+## Discovery & Search (2026-12-29)
+
+Implemented a server-backed discovery area where signed-in users can browse available
+public Hubs, search Hubs by name, search people by username or display name, and open
+public profiles. Existing Hubs migrated as `private` to preserve invite-only privacy;
+owners opt in to `public` visibility from Hub management.
+
+### Implementation
+
+- **Database**: `hub_visibility` enum (`private` | `public`) and `hubs.visibility`
+  defaulting to `private`; migration `packages/database/migrations/0001_hub_visibility.sql`.
+  `packages/database/src/seed.ts` marks demo Study Circle and Code Forge public on fresh
+  seed; Night Shift remains private.
+- **Contracts**: visibility/search schemas and DTOs; removed the superseded
+  `hubSearchQuerySchema`. `HubSummaryDto`, Hub overview and `HubAccess` now include
+  `visibility`; new `HubDirectoryDto`, `UserSummaryDto`, `PublicProfileDto`,
+  `SearchResultsDto`, `JoinHubResultDto`.
+- **Core** (`packages/core/src/services/discovery.ts`): `searchHubs` filters public,
+  non-deleted Hubs in SQL with escaped `ILIKE` patterns and bounded results;
+  `searchUsers` returns only active, non-deleted users and safe fields (`id`,
+  `username`, `displayName`, `color`, `bio`); `searchDirectory` scopes combined
+  searches; `getPublicProfile` resolves active accounts by normalized username;
+  `joinPublicHub` rejects private/missing/banned/kicked cases and assigns the member role
+  transactionally with audit logging.
+- **API**: `GET /api/v1/search?q=&scope=all|hubs|users` (authenticated, 60 req/min rate
+  limit); `POST /api/v1/hubs/[hubId]/join` (authenticated, 20 req/min); existing
+  `PATCH /api/v1/hubs/[hubId]` accepts `visibility` under `hub.manage`; `GET /hubs`
+  reverted to the plain membership list.
+- **UI**: `/search` (`SearchExplorer`) with all/Hubs/People scopes, live debounced
+  search, discoverable public Hub cards with Join/Open actions, people results linking
+  to `/u/[username]`, and loading/error/retry/empty states; `/discover` redirects to
+  `/search`; `/u/[username]` public profile; Search navigation in rail and mobile drawer;
+  `/hubs` simplified back to Your Hubs plus a Search Hubs link; create-Hub visibility
+  selector; owner-only Hub visibility form and stat card in admin; visibility badge on
+  Hub home.
+- **Tests**: updated `tests/contracts.test.ts` for visibility/search schemas; added
+  `tests/discovery.test.ts` for LIKE wildcard escaping.
+
+### Verification (discovery/search pass)
+
+| Command / check | Result | Details |
+| --- | --- | --- |
+| `pnpm typecheck` | **PASSED** | 0 errors across all 6 workspace packages. |
+| `pnpm lint` | **PASSED** | ESLint 0 errors/warnings. |
+| `pnpm test` | **PASSED** | 6 test files, 35 tests passed, 0 failed. |
+| `pnpm db:migrate` | **PASSED** | Applied `0001_hub_visibility.sql` to the dev database (Neon). |
+| Auth/search API smoke (`localhost:3000`) | **PASSED** | Unauthenticated `GET /api/v1/search` returned 401; unauth `/search` redirected (307). User search by username/display name (`q=mira`, `q=ALEX`, `q=demo&scope=users`) returned safe fields with no email/session data; `q=%` returned no results (wildcard escaped); 81-char query returned 400; private Hub names/search hidden (`q=study` before publish, `q=night`); non-manager `PATCH` visibility returned 403. |
+| Visibility & join API smoke (`localhost:3000`) | **PASSED** | Owner toggled Study Circle public → searchable/memberCount 4; toggled private → hidden; public again → visible. Non-member (`devon-demo`) saw Study Circle with `isMember:false`; `POST /hubs/:id/join` returned `alreadyMember:false`, repeat returned `alreadyMember:true`, membership count became 5 with role `Member`, then `leave` succeeded. Joining private Night Shift returned 404. Code Forge made public by its owner. |
+| SSR/UI smoke (`localhost:3000`) | **PASSED** | `/search` 200 with “Search & Discover”, “Available Hubs”, Study Circle; `/search?q=mira&scope=users` contains Mira Chen; `/u/alex-demo` 200 with display name, username and bio; missing profile 404; `/discover` reaches `/search`; `/hubs` 200; `/hubs/new` contains Visibility selector; owner admin contains “Hub visibility”/“Save visibility”; Hub home shows Public badge. |
+| Browser interaction test | **NOT RUN** | Client-side debounce/join/form interactions were verified through API and SSR HTML only; no browser automation was executed in this pass. |
+| `pnpm build` | **NOT RUN (known blocker)** | Main checkout remains on `next@16.4.3`, whose security advisory guard blocks production builds; upgrade to a patched release is still required. |

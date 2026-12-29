@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
-import { Field, FormError, TextAreaField } from '@/components/ui/field';
+import { Field, FormError, SelectField, TextAreaField } from '@/components/ui/field';
 
 export function CreateHubForm() {
   const router = useRouter();
@@ -24,6 +24,7 @@ export function CreateHubForm() {
         body: JSON.stringify({
           name: String(data.get('name') ?? ''),
           description: String(data.get('description') ?? ''),
+          visibility: String(data.get('visibility') ?? 'private'),
         }),
       });
       router.push(`/h/${hub.id}`);
@@ -66,6 +67,18 @@ export function CreateHubForm() {
         maxLength={280}
         error={fieldErrors.description}
         placeholder="What happens here, and who is it for?"
+      />
+      <SelectField
+        id="visibility"
+        name="visibility"
+        label="Visibility"
+        defaultValue="private"
+        hint="You can change this later"
+        error={fieldErrors.visibility}
+        options={[
+          { value: 'private', label: 'Private — invitation-only, hidden from Search' },
+          { value: 'public', label: 'Public — listed in Search and open to join' },
+        ]}
       />
       <div className="flex flex-wrap gap-2 pt-2">
         <Button type="submit" size="lg" loading={loading} loadingLabel="Creating Hub…">

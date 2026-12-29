@@ -2,9 +2,11 @@ import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { Users, Hash, ShieldCheck, UserPlus, ArrowRight } from 'lucide-react';
 import { getDb } from '@astrivo/database';
+import { hasPermission } from '@astrivo/permissions';
 import { getRoomNavigation, listMembers } from '@astrivo/core';
 import { requireSession } from '@/lib/session';
 import { getHubAccessCached } from '@/lib/server-data';
+import { HubVisibilityForm } from './hub-visibility-form';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,6 +27,8 @@ export default async function HubAdminOverviewPage({
   ]);
 
   const totalRooms = categories.reduce((sum: number, c) => sum + c.rooms.length, 0);
+  const canManageHub = hasPermission('hub.manage', access.subject);
+  const isPublic = access.hub.visibility === 'public';
 
   return (
     <div className="flex flex-col gap-6">
@@ -50,15 +54,23 @@ export default async function HubAdminOverviewPage({
 
         <div className="rounded-md border border-line/30 bg-surface p-5 shadow-raised">
           <div className="flex items-center justify-between text-muted">
-            <span className="text-caption font-semibold uppercase tracking-wider">Access</span>
+            <span className="text-caption font-semibold uppercase tracking-wider">Visibility</span>
             <ShieldCheck className="size-5 text-accent" aria-hidden="true" />
           </div>
           <p className="mt-2 text-section font-semibold text-ink">
-            {access.isOwner ? 'Owner' : (access.roles[0]?.name ?? 'Member')}
+            {isPublic ? 'Public' : 'Private'}
           </p>
-          <p className="text-caption text-muted">Hubs are invitation-only</p>
+          <p className="text-caption text-muted">
+            {isPublic ? 'Listed in Search and open to join' : 'Invitation-only'}
+          </p>
         </div>
       </div>
+
+      {canManageHub ? (
+        <section className="rounded-md border border-line/30 bg-surface p-6 shadow-raised">
+          <HubVisibilityForm hubId={hubId} visibility={access.hub.visibility} />
+        </section>
+      ) : null}
 
       {/* Quick Navigation Cards */}
       <div className="rounded-md border border-line/30 bg-surface p-6 shadow-raised">

@@ -13,6 +13,7 @@ export const GET = defineProtectedRoute<{ hubId: string }>(async (_request, { us
     name: access.hub.name,
     slug: access.hub.slug,
     description: access.hub.description,
+    visibility: access.hub.visibility,
     iconKey: access.hub.iconKey,
     isOwner: access.isOwner,
     roles: access.roles,

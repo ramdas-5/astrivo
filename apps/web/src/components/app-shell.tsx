@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import { Home, LogOut, Menu as MenuIcon, Plus, X } from 'lucide-react';
+import { Home, LogOut, Menu as MenuIcon, Plus, Search, X } from 'lucide-react';
 import type { HubSummaryDto, MeDto } from '@astrivo/contracts';
 import { apiFetch } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
@@ -84,6 +84,12 @@ export function AppShell({ me, hubs, children }: ShellProps) {
           </Link>
         </nav>
         <div className="flex flex-col items-center gap-1">
+          <RailIcon
+            href="/search"
+            label="Search Hubs and people"
+            icon={<Search className="size-5" />}
+            active={pathname === '/search' || pathname.startsWith('/search/')}
+          />
           <RailIcon href="/home" label="Home" icon={<Home className="size-5" />} active={pathname === '/home'} />
           <DropdownMenu
             label="Your account"
@@ -152,6 +158,13 @@ export function AppShell({ me, hubs, children }: ShellProps) {
                 className="mt-2 flex items-center gap-2 rounded-sm px-2 py-2 text-meta text-ink-secondary hover:bg-hover hover:text-ink"
               >
                 <Plus className="size-4" aria-hidden="true" /> Create a Hub
+              </Link>
+              <Link
+                href="/search"
+                onClick={() => setDrawerOpen(false)}
+                className="mt-1 flex items-center gap-2 rounded-sm px-2 py-2 text-meta text-ink-secondary hover:bg-hover hover:text-ink"
+              >
+                <Search className="size-4" aria-hidden="true" /> Search Hubs and people
               </Link>
 
               <hr className="my-3 border-line/30" />

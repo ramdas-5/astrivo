@@ -4,7 +4,10 @@ import {
   emailSchema,
   passwordSchema,
   createHubSchema,
-  hubSearchQuerySchema,
+  updateHubSchema,
+  hubVisibilitySchema,
+  searchQuerySchema,
+  searchScopeSchema,
   createRoomSchema,
   createInviteSchema,
   createMessageSchema,
@@ -72,13 +75,25 @@ describe('Contracts & Schema Validation', () => {
   });
 
   describe('createHubSchema & createRoomSchema', () => {
-    it('validates hub creation parameters', () => {
+    it('validates hub creation parameters and visibility defaults', () => {
+      const parsed = createHubSchema.parse({
+        name: 'General Discussion',
+        description: 'A cozy corner for talks',
+      });
+      expect(parsed.visibility).toBe('private');
+
       expect(
         createHubSchema.safeParse({
           name: 'General Discussion',
-          description: 'A cozy corner for talks',
+          visibility: 'public',
         }).success,
       ).toBe(true);
+      expect(
+        createHubSchema.safeParse({
+          name: 'General Discussion',
+          visibility: 'secret',
+        }).success,
+      ).toBe(false);
 
       // Name too short
       expect(
@@ -88,11 +103,25 @@ describe('Contracts & Schema Validation', () => {
       ).toBe(false);
     });
 
-    it('validates and trims Hub search queries', () => {
-      expect(hubSearchQuerySchema.parse(undefined)).toBeUndefined();
-      expect(hubSearchQuerySchema.parse('  design  ')).toBe('design');
-      expect(hubSearchQuerySchema.safeParse('a'.repeat(80)).success).toBe(true);
-      expect(hubSearchQuerySchema.safeParse('a'.repeat(81)).success).toBe(false);
+    it('validates Hub visibility updates', () => {
+      expect(hubVisibilitySchema.safeParse('private').success).toBe(true);
+      expect(hubVisibilitySchema.safeParse('public').success).toBe(true);
+      expect(hubVisibilitySchema.safeParse('unlisted').success).toBe(false);
+      expect(updateHubSchema.safeParse({ visibility: 'public' }).success).toBe(true);
+      expect(updateHubSchema.safeParse({ visibility: 'unlisted' }).success).toBe(false);
+    });
+
+    it('validates and trims discovery search queries and scopes', () => {
+      expect(searchQuerySchema.parse(undefined)).toBeUndefined();
+      expect(searchQuerySchema.parse('  design  ')).toBe('design');
+      expect(searchQuerySchema.safeParse('a'.repeat(80)).success).toBe(true);
+      expect(searchQuerySchema.safeParse('a'.repeat(81)).success).toBe(false);
+
+      expect(searchScopeSchema.parse(undefined)).toBe('all');
+      expect(searchScopeSchema.safeParse('all').success).toBe(true);
+      expect(searchScopeSchema.safeParse('hubs').success).toBe(true);
+      expect(searchScopeSchema.safeParse('users').success).toBe(true);
+      expect(searchScopeSchema.safeParse('people').success).toBe(false);
     });
 
     it('validates room creation parameters', () => {

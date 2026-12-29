@@ -59,6 +59,7 @@ interface SeedHub {
   name: string;
   description: string;
   ownerKey: string;
+  visibility?: 'private' | 'public';
   members: Array<{ key: string; role: 'admin' | 'moderator' | 'member' }>;
 }
 
@@ -68,6 +69,7 @@ const HUBS: SeedHub[] = [
     name: 'Study Circle',
     description: 'A quiet place to prepare for exams together.',
     ownerKey: 'alex',
+    visibility: 'public',
     members: [
       { key: 'mod', role: 'moderator' },
       { key: 'mira', role: 'member' },
@@ -79,6 +81,7 @@ const HUBS: SeedHub[] = [
     name: 'Code Forge',
     description: 'Developers helping developers ship better software.',
     ownerKey: 'devon',
+    visibility: 'public',
     members: [
       { key: 'alex', role: 'member' },
       { key: 'mira', role: 'admin' },
@@ -202,6 +205,7 @@ async function createHubFixture(hub: SeedHub, ownerId: string, userIds: Map<stri
           name: hub.name,
           slug: hub.slug,
           description: hub.description,
+          visibility: hub.visibility ?? 'private',
         })
         .returning({ id: schema.hubs.id });
       if (!created) throw new Error('Failed to create fixture Hub');
