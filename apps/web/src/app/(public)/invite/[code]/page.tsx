@@ -23,7 +23,7 @@ export default async function InviteAcceptancePage({
       <div className="w-full rounded-md border border-line/30 bg-surface p-6 shadow-raised text-center">
         {preview.valid && preview.hubName && preview.hubId ? (
           <>
-            <div className="mx-auto grid size-16 place-items-center rounded-lg border border-line/40 bg-raised text-page font-bold text-ink shadow-pressed">
+            <div className="mx-auto grid size-16 place-items-center rounded-lg border border-accent/20 bg-accent/10 text-page font-semibold text-accent">
               {preview.hubName.slice(0, 2).toUpperCase()}
             </div>
 

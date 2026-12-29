@@ -24,11 +24,11 @@ export default function OfflinePage() {
   return (
     <div className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center justify-center p-6 text-center">
       <div className="w-full rounded-md border border-line/30 bg-surface p-8 shadow-raised flex flex-col items-center gap-4">
-        <div className="grid size-16 place-items-center rounded-full bg-raised border border-line/40 text-accent shadow-pressed">
+        <div className="grid size-16 place-items-center rounded-full border border-accent/20 bg-accent/10 text-accent">
           <WifiOff className="size-8" aria-hidden="true" />
         </div>
 
-        <h1 className="text-section font-bold text-ink">Connection Interrupted</h1>
+        <h1 className="text-section font-semibold text-ink">Connection interrupted</h1>
         <p className="text-meta text-muted">
           Astrivo is unable to reach the realtime gateway. Unsent message drafts are preserved locally
           and will not be overwritten.

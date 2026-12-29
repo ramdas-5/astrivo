@@ -2,7 +2,6 @@ import { cn, initials } from '@/lib/utils';
 
 export function Avatar({
   name,
-  color,
   size = 'md',
   className,
 }: {
@@ -23,11 +22,10 @@ export function Avatar({
     <span
       aria-hidden="true"
       className={cn(
-        'grid shrink-0 place-items-center rounded-pill border bg-surface font-semibold text-ink',
+        'grid shrink-0 place-items-center rounded-pill border border-accent/20 bg-accent/10 font-semibold text-accent',
         sizes[size],
         className,
       )}
-      style={color ? { borderColor: color } : undefined}
       title={name}
     >
       {initials(name)}

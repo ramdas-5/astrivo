@@ -22,7 +22,7 @@ export function EmptyState({
       )}
     >
       {icon ? (
-        <span className="grid size-12 place-items-center rounded-md border border-line/40 bg-surface text-ink-secondary shadow-raised">
+        <span className="grid size-12 place-items-center rounded-md border border-accent/20 bg-accent/10 text-accent">
           {icon}
         </span>
       ) : null}
@@ -37,7 +37,7 @@ export function Skeleton({ className }: { className?: string }) {
   return (
     <span
       aria-hidden="true"
-      className={cn('block animate-pulse rounded-sm bg-surface/80', className)}
+      className={cn('block animate-pulse rounded-sm bg-raised', className)}
     />
   );
 }
@@ -53,9 +53,9 @@ export function InlineAlert({
 }) {
   const tones = {
     info: 'border-line/45 bg-surface text-ink-secondary',
-    success: 'border-success/50 bg-success/10 text-success',
-    warning: 'border-warning/50 bg-warning/10 text-warning',
-    danger: 'border-danger/50 bg-danger/10 text-danger',
+    success: 'border-success/35 bg-success/10 text-success',
+    warning: 'border-warning/35 bg-warning/10 text-warning',
+    danger: 'border-danger/35 bg-danger/10 text-danger',
   } as const;
   return (
     <div role={tone === 'danger' ? 'alert' : 'status'} className={cn('rounded-sm border px-3 py-2 text-meta', tones[tone])}>

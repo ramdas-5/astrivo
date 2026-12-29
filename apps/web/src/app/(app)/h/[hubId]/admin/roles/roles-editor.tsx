@@ -126,10 +126,10 @@ export function RolesEditor({
         {roles.map((role) => (
           <div
             key={role.id}
-            className="flex items-center justify-between gap-4 rounded-md border border-line/30 bg-surface p-4 shadow-raised"
+            className="flex items-center justify-between gap-4 rounded-md border border-line/35 bg-surface p-4"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="grid size-9 shrink-0 place-items-center rounded-xs bg-raised text-accent">
+              <div className="grid size-9 shrink-0 place-items-center rounded-xs bg-accent/10 text-accent">
                 <ShieldCheck className="size-5" aria-hidden="true" />
               </div>
               <div className="min-w-0">
@@ -196,9 +196,9 @@ export function RolesEditor({
             />
           </div>
 
-          <div className="flex flex-col gap-2 border-t border-line/20 pt-3">
+          <div className="flex flex-col gap-2 border-t border-line/30 pt-3">
             <p className="text-meta font-semibold text-ink">Permission Grants</p>
-            <div className="grid grid-cols-1 gap-2 max-h-60 overflow-y-auto sm:grid-cols-2 border border-line/25 rounded-sm p-3 bg-canvas/40">
+            <div className="grid grid-cols-1 gap-2 max-h-60 overflow-y-auto sm:grid-cols-2 border border-line/30 rounded-sm p-3 bg-canvas">
               {PERMISSIONS.map((perm) => (
                 <label
                   key={perm}
@@ -216,7 +216,7 @@ export function RolesEditor({
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-line/25">
+          <div className="flex justify-end gap-2 pt-3 border-t border-line/30">
             <Button variant="quiet" size="md" onClick={() => setDialogOpen(false)}>
               Cancel
             </Button>

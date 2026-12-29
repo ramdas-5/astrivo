@@ -19,7 +19,7 @@ export function VoiceDock() {
       role="region"
       aria-label="Active voice call"
       className={cn(
-        'fixed inset-x-3 bottom-3 z-40 mx-auto flex max-w-xl flex-wrap items-center gap-2 rounded-md border border-line/50 bg-sidebar px-3 py-2 shadow-overlay sm:left-auto sm:right-4 sm:mx-0',
+        'fixed inset-x-3 bottom-3 z-40 mx-auto flex max-w-xl flex-wrap items-center gap-2 rounded-md border border-line/50 bg-surface px-3 py-2 shadow-overlay sm:left-auto sm:right-4 sm:mx-0',
         onOwnRoomPage && 'sm:hidden',
       )}
     >

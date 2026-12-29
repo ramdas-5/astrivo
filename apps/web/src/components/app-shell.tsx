@@ -31,7 +31,7 @@ export function AppShell({ me, hubs, children }: ShellProps) {
         Skip to main content
       </a>
 
-      <div className="flex items-center justify-between gap-3 border-b border-line/25 bg-rail px-3 py-2 md:hidden">
+      <div className="flex items-center justify-between gap-3 border-b border-line/30 bg-surface px-3 py-2 md:hidden">
         <Link href="/home" className="flex items-center gap-2" aria-label="Astrivo home">
           <BrandMark size={22} className="text-accent" />
           <span className="text-body-strong font-semibold">Astrivo</span>
@@ -47,7 +47,7 @@ export function AppShell({ me, hubs, children }: ShellProps) {
         </button>
       </div>
 
-      <aside className="hidden w-[72px] shrink-0 flex-col items-center gap-3 border-r border-line/25 bg-rail py-3 md:flex">
+      <aside className="hidden w-[72px] shrink-0 flex-col items-center gap-3 border-r border-line/30 bg-rail py-3 md:flex">
         <Link
           href="/home"
           className="grid size-12 place-items-center rounded-md text-accent transition-colors hover:bg-surface"
@@ -63,10 +63,10 @@ export function AppShell({ me, hubs, children }: ShellProps) {
               aria-label={`${hub.name}${hub.roleName ? `, your role ${hub.roleName}` : ''}`}
               aria-current={activeHubId === hub.id ? 'page' : undefined}
               className={cn(
-                'group relative grid size-11 place-items-center rounded-md border text-meta font-semibold transition-[background-color,border-color,box-shadow] duration-[220ms] hover:bg-hover',
+                'group relative grid size-11 place-items-center rounded-md border text-meta font-semibold transition-colors duration-200 hover:bg-hover',
                 activeHubId === hub.id
-                  ? 'border-focus bg-raised text-ink shadow-raised'
-                  : 'border-line/30 bg-surface text-ink-secondary',
+                  ? 'border-accent/40 bg-accent/10 text-accent shadow-pressed'
+                  : 'border-line/30 bg-surface text-ink-secondary hover:text-ink',
               )}
               title={hub.name}
             >
@@ -76,7 +76,7 @@ export function AppShell({ me, hubs, children }: ShellProps) {
           ))}
           <Link
             href="/hubs/new"
-            className="grid size-11 place-items-center rounded-md border border-dashed border-line/50 text-ink-secondary transition-colors hover:bg-surface hover:text-ink"
+            className="grid size-11 place-items-center rounded-md border border-dashed border-line/50 text-ink-secondary transition-colors hover:bg-surface hover:text-accent"
             aria-label="Create a Hub"
             title="Create a Hub"
           >
@@ -111,7 +111,7 @@ export function AppShell({ me, hubs, children }: ShellProps) {
             role="dialog"
             aria-modal="true"
             aria-label="Navigation"
-            className="absolute inset-y-0 left-0 flex w-[84%] max-w-xs flex-col border-r border-line/40 bg-sidebar p-4 shadow-overlay"
+            className="absolute inset-y-0 left-0 flex w-[84%] max-w-xs flex-col border-r border-line/40 bg-surface p-4 shadow-overlay"
             onKeyDown={(event) => {
               if (event.key === 'Escape') setDrawerOpen(false);
             }}
@@ -133,10 +133,12 @@ export function AppShell({ me, hubs, children }: ShellProps) {
                       onClick={() => setDrawerOpen(false)}
                       className={cn(
                         'flex items-center gap-3 rounded-sm px-2 py-2 text-meta hover:bg-hover',
-                        activeHubId === hub.id ? 'bg-active text-ink' : 'text-ink-secondary',
+                        activeHubId === hub.id
+                          ? 'bg-accent/10 font-medium text-accent'
+                          : 'text-ink-secondary',
                       )}
                     >
-                      <span className="grid size-8 place-items-center rounded-xs border border-line/40 bg-surface text-caption font-semibold">
+                      <span className="grid size-8 place-items-center rounded-xs border border-accent/20 bg-accent/10 text-caption font-semibold text-accent">
                         {hub.name.slice(0, 2).toUpperCase()}
                       </span>
                       <span className="truncate">{hub.name}</span>
@@ -195,8 +197,8 @@ function RailIcon({
       aria-label={label}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'relative grid size-10 place-items-center rounded-sm transition-colors duration-[220ms] hover:bg-surface hover:text-ink',
-        active ? 'bg-surface text-ink' : 'text-ink-secondary',
+        'relative grid size-10 place-items-center rounded-sm transition-colors duration-200 hover:bg-surface hover:text-ink',
+        active ? 'bg-surface text-accent shadow-pressed' : 'text-ink-secondary',
       )}
       title={label}
     >

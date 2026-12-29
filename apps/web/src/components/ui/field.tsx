@@ -12,7 +12,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const controlBase =
-  'w-full rounded-sm border bg-canvas/60 px-3 text-ink placeholder:text-muted transition-[border-color,box-shadow,background-color] duration-[220ms] hover:border-line focus-visible:border-focus disabled:opacity-60 disabled:cursor-not-allowed';
+  'w-full rounded-sm border bg-surface px-3 text-ink placeholder:text-muted transition-[border-color,box-shadow,background-color] duration-200 hover:border-ink-secondary focus-visible:border-focus disabled:opacity-60 disabled:cursor-not-allowed';
 
 export function Label({
   htmlFor,
@@ -90,7 +90,7 @@ export function Field({
             'h-11',
             Boolean(leading) && 'pl-10',
             Boolean(trailing) && 'pr-11',
-            error ? 'border-danger' : 'border-line/45',
+            error ? 'border-danger' : 'border-line',
             className,
           )}
         />
@@ -159,7 +159,7 @@ export function TextAreaField({
         className={cn(
           controlBase,
           'min-h-24 py-3 leading-relaxed',
-          error ? 'border-danger' : 'border-line/45',
+          error ? 'border-danger' : 'border-line',
           className,
         )}
       />
@@ -203,7 +203,7 @@ export function SelectField({
         aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
         className={cn(
           controlBase,
-          'h-11 border-line/45 pr-8',
+          'h-11 border-line pr-8',
           error && 'border-danger',
           className,
         )}
@@ -235,7 +235,7 @@ export function FormError({ message }: { message?: string | null }) {
   return (
     <div
       role="alert"
-      className="rounded-sm border border-danger/50 bg-danger/10 px-3 py-2 text-meta text-danger"
+      className="rounded-sm border border-danger/40 bg-danger/10 px-3 py-2 text-meta text-danger"
     >
       {message}
     </div>

@@ -1,13 +1,12 @@
 export type ThemePreference = 'dark' | 'light' | 'system';
 
-export function applyTheme(theme: ThemePreference): void {
+export function applyTheme(_theme: ThemePreference): void {
   if (typeof document === 'undefined') return;
-  const dark =
-    theme === 'dark' ||
-    (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  // Astrivo ships a single, consistent light palette. Previously saved dark or
+  // system preferences are normalised to light so the UI never flips mid-session.
+  document.documentElement.dataset.theme = 'light';
   try {
-    localStorage.setItem('astrivo-theme', theme);
+    localStorage.setItem('astrivo-theme', 'light');
   } catch {
     /* storage may be unavailable in private modes */
   }

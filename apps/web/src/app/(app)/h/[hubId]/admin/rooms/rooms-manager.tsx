@@ -126,8 +126,8 @@ export function RoomsManager({
 
       <div className="flex flex-col gap-6">
         {categories.map((cat) => (
-          <div key={cat.id} className="rounded-md border border-line/30 bg-surface/50 p-4 shadow-raised">
-            <div className="flex items-center justify-between pb-3 border-b border-line/20">
+          <div key={cat.id} className="rounded-md border border-line/35 bg-surface p-4">
+            <div className="flex items-center justify-between pb-3 border-b border-line/30">
               <h3 className="text-body-strong font-semibold text-ink uppercase tracking-wide">
                 {cat.name}
               </h3>
@@ -141,10 +141,10 @@ export function RoomsManager({
                 cat.rooms.map((room) => (
                   <div
                     key={room.id}
-                    className="flex items-center justify-between gap-4 rounded-sm border border-line/25 bg-canvas/60 px-3.5 py-2.5"
+                    className="flex items-center justify-between gap-4 rounded-sm border border-line/30 bg-canvas px-3.5 py-2.5"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="grid size-8 place-items-center rounded-xs bg-raised text-accent">
+                      <div className="grid size-8 place-items-center rounded-xs bg-accent/10 text-accent">
                         {room.kind === 'voice' ? (
                           <Volume2 className="size-4" aria-hidden="true" />
                         ) : (
@@ -192,7 +192,7 @@ export function RoomsManager({
             placeholder="e.g. Text Channels, Voice Lounges"
           />
 
-          <div className="flex justify-end gap-2 pt-2 border-t border-line/25">
+          <div className="flex justify-end gap-2 pt-2 border-t border-line/30">
             <Button variant="quiet" size="md" onClick={() => setCatDialogOpen(false)}>
               Cancel
             </Button>
@@ -248,7 +248,7 @@ export function RoomsManager({
             placeholder="What is this room about?"
           />
 
-          <div className="flex justify-end gap-2 pt-2 border-t border-line/25">
+          <div className="flex justify-end gap-2 pt-2 border-t border-line/30">
             <Button variant="quiet" size="md" onClick={() => setRoomDialogOpen(false)}>
               Cancel
             </Button>

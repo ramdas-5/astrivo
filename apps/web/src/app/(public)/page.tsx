@@ -7,11 +7,9 @@ import {
   MessageSquareText,
   MonitorUp,
   ShieldCheck,
-  Sparkles,
   UsersRound,
 } from 'lucide-react';
 import { buttonClass } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 
 export const metadata = {
   title: 'Astrivo — A Universe Where Chats and Voices Meet',
@@ -40,120 +38,32 @@ const pillars = [
   },
 ];
 
-const structure = [
-  { label: 'Hub rail', detail: 'Every community you belong to' },
-  { label: 'Room list', detail: 'Text and voice, grouped by category' },
-  { label: 'Conversation', detail: 'Persistent history with editing and moderation' },
-  { label: 'Voice dock', detail: 'Your live call follows you across rooms' },
-];
-
 export default function LandingPage() {
   return (
     <>
-      <section className="relative overflow-hidden">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-70"
-          style={{
-            background:
-              'radial-gradient(60% 55% at 18% 0%, color-mix(in srgb, var(--ast-raised) 55%, transparent), transparent 70%), radial-gradient(45% 45% at 90% 10%, color-mix(in srgb, var(--ast-accent) 14%, transparent), transparent 75%)',
-          }}
-        />
-        <div className="relative mx-auto grid w-full max-w-6xl gap-12 px-4 py-16 sm:px-6 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:py-24">
-          <div className="flex flex-col items-start gap-6">
-            <Badge tone="accent">
-              <Sparkles className="size-3.5" aria-hidden="true" /> A calmer place to gather
-            </Badge>
-            <h1 className="max-w-xl text-hero font-semibold tracking-tight sm:text-[42px] sm:leading-[46px]">
-              A universe where chats and voices meet.
-            </h1>
-            <p className="max-w-xl text-body text-ink-secondary">
-              Astrivo gives your community one workspace for persistent text rooms and live voice
-              or video — with real roles, real moderation and a design that feels pressed into the
-              surface rather than painted on top of it.
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <Link href="/sign-up" className={buttonClass('primary', 'lg')}>
-                Create your Hub <ArrowRight className="size-4" aria-hidden="true" />
-              </Link>
-              <Link href="/sign-in" className={buttonClass('secondary', 'lg')}>
-                Sign in
-              </Link>
-            </div>
-            <p className="text-caption text-muted">
-              Private, invitation-only Hubs. No card required.
-            </p>
+      <section className="border-b border-line/30 bg-surface">
+        <div className="mx-auto flex w-full max-w-6xl flex-col items-start gap-6 px-4 py-16 sm:px-6 lg:py-24">
+          <p className="rounded-pill border border-accent/30 bg-accent/10 px-3 py-1 text-caption font-medium text-accent">
+            A calmer place to gather
+          </p>
+          <h1 className="max-w-3xl text-hero font-semibold tracking-tight sm:text-[44px] sm:leading-[50px]">
+            A universe where chats and voices meet.
+          </h1>
+          <p className="max-w-2xl text-body text-ink-secondary">
+            Astrivo gives your community one workspace for persistent text rooms and live voice or
+            video — with real roles, real moderation and a design that stays out of the way.
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href="/sign-up" className={buttonClass('primary', 'lg')}>
+              Create your Hub <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
+            <Link href="/sign-in" className={buttonClass('secondary', 'lg')}>
+              Sign in
+            </Link>
           </div>
-
-          <div
-            className="raised-surface relative rounded-lg border border-line/40 bg-sidebar p-3"
-            aria-label="Astrivo workspace structure preview"
-            role="img"
-          >
-            <div className="flex items-center justify-between px-1 pb-3">
-              <span className="text-caption uppercase tracking-wide text-muted">Workspace anatomy</span>
-              <span className="flex gap-1.5" aria-hidden="true">
-                <span className="size-2 rounded-full bg-line/60" />
-                <span className="size-2 rounded-full bg-line/40" />
-                <span className="size-2 rounded-full bg-line/25" />
-              </span>
-            </div>
-            <div className="grid grid-cols-[52px_1fr] gap-3">
-              <div className="flex flex-col items-center gap-2 rounded-md border border-line/30 bg-rail p-2">
-                {['H1', 'H2', 'H3'].map((label) => (
-                  <span
-                    key={label}
-                    className="grid size-8 place-items-center rounded-xs border border-line/35 bg-surface text-caption font-semibold text-ink-secondary"
-                  >
-                    {label}
-                  </span>
-                ))}
-                <span className="mt-1 grid size-8 place-items-center rounded-xs border border-dashed border-line/45 text-muted">
-                  +
-                </span>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-[0.9fr_1.1fr]">
-                <div className="flex flex-col gap-2 rounded-md border border-line/30 bg-surface p-3">
-                  <span className="text-caption uppercase tracking-wide text-muted">Rooms</span>
-                  {['general', 'introductions', 'Lounge'].map((room, index) => (
-                    <span
-                      key={room}
-                      className={`flex items-center justify-between rounded-xs px-2 py-1.5 text-caption ${
-                        index === 0 ? 'bg-active text-ink' : 'text-ink-secondary'
-                      }`}
-                    >
-                      {room}
-                      <span aria-hidden="true" className="text-muted">
-                        {index === 2 ? '◉' : '#'}
-                      </span>
-                    </span>
-                  ))}
-                  <span className="mt-2 rounded-xs border border-dashed border-line/40 px-2 py-1.5 text-caption text-muted">
-                    + New room
-                  </span>
-                </div>
-                <div className="flex flex-col gap-2 rounded-md border border-line/30 bg-canvas p-3">
-                  <span className="text-caption uppercase tracking-wide text-muted">Conversation</span>
-                  <div className="h-14 rounded-xs border border-line/25 bg-surface/70 pressed-surface" />
-                  <div className="h-14 rounded-xs border border-line/25 bg-surface/70 pressed-surface" />
-                  <div className="mt-auto h-9 rounded-xs border border-line/35 bg-surface px-2 py-1.5 text-caption text-muted">
-                    Write a message…
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="mt-3 flex flex-wrap gap-1.5 px-1">
-              {structure.map((item) => (
-                <span
-                  key={item.label}
-                  title={item.detail}
-                  className="rounded-pill border border-line/35 bg-surface px-2 py-0.5 text-caption text-ink-secondary"
-                >
-                  {item.label}
-                </span>
-              ))}
-            </div>
-          </div>
+          <p className="text-caption text-muted">
+            Private, invitation-only Hubs. No card required.
+          </p>
         </div>
       </section>
 
@@ -173,7 +83,7 @@ export default function LandingPage() {
               key={pillar.title}
               className="flex flex-col gap-3 rounded-md border border-line/35 bg-surface p-5 shadow-raised"
             >
-              <span className="grid size-10 place-items-center rounded-sm border border-line/35 bg-raised text-accent">
+              <span className="grid size-10 place-items-center rounded-sm bg-accent/10 text-accent">
                 <pillar.icon className="size-5" aria-hidden="true" />
               </span>
               <h3 className="text-section font-semibold">{pillar.title}</h3>
@@ -183,7 +93,7 @@ export default function LandingPage() {
         </ul>
       </section>
 
-      <section className="bg-sidebar/60 py-14">
+      <section className="border-y border-line/30 bg-sidebar py-14">
         <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 sm:px-6 lg:grid-cols-[1fr_1.1fr] lg:items-center">
           <div className="flex flex-col gap-3">
             <h2 className="text-page font-semibold">From account to live room in four steps</h2>
@@ -201,7 +111,7 @@ export default function LandingPage() {
             ].map(([title, body], index) => (
               <li
                 key={title}
-                className="flex gap-4 rounded-md border border-line/30 bg-surface/80 p-4"
+                className="flex gap-4 rounded-md border border-line/35 bg-surface p-4"
               >
                 <span className="grid size-7 shrink-0 place-items-center rounded-pill bg-accent text-caption font-semibold text-on-accent">
                   {index + 1}
@@ -217,7 +127,7 @@ export default function LandingPage() {
       </section>
 
       <section className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6">
-        <div className="raised-surface flex flex-col items-start gap-5 rounded-lg border border-line/40 bg-raised/40 p-8 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col items-start gap-5 rounded-lg border border-line/35 bg-surface p-8 shadow-raised sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-2">
             <h2 className="text-page font-semibold">Bring your people somewhere quieter.</h2>
             <p className="max-w-xl text-meta text-ink-secondary">
@@ -235,13 +145,13 @@ export default function LandingPage() {
         </div>
         <div className="mt-6 grid gap-3 text-caption text-muted sm:grid-cols-3">
           <p className="flex items-center gap-2">
-            <UsersRound className="size-4" aria-hidden="true" /> Member roles with real capabilities
+            <UsersRound className="size-4 text-accent" aria-hidden="true" /> Member roles with real capabilities
           </p>
           <p className="flex items-center gap-2">
-            <MonitorUp className="size-4" aria-hidden="true" /> Screen share with server-issued grants
+            <MonitorUp className="size-4 text-accent" aria-hidden="true" /> Screen share with server-issued grants
           </p>
           <p className="flex items-center gap-2">
-            <KeyRound className="size-4" aria-hidden="true" /> HttpOnly sessions
+            <KeyRound className="size-4 text-accent" aria-hidden="true" /> HttpOnly sessions
           </p>
         </div>
       </section>

@@ -89,10 +89,10 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }
   } as const;
   const Icon = icons[toast.tone];
   const tones = {
-    info: 'border-line/50 text-ink-secondary',
-    success: 'border-success/60 text-success',
-    warning: 'border-warning/60 text-warning',
-    danger: 'border-danger/60 text-danger',
+    info: 'border-line/45 text-ink-secondary',
+    success: 'border-success/40 text-success',
+    warning: 'border-warning/40 text-warning',
+    danger: 'border-danger/40 text-danger',
   } as const;
 
   return (

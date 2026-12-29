@@ -102,3 +102,53 @@ eviction dominated perceived speed. Changes made:
 | `pnpm lint` | **PASSED** | ESLint 0 errors/warnings. |
 | `pnpm test` | **PASSED** | 5 test files, 32 tests passed, 0 failed. |
 | Neon read/write smoke (rolled-back transaction) | **PASSED** | `getHubAccess`, `getRoomAccess`, `getRoomNavigation`, `listRoles`, `listMembers`, `createRoomMessage` (fresh + duplicate), `editRoomMessage`, `deleteRoomMessage` (+ outbox/audit rows), `createHub` (5 roles/71 grants/2 categories/2 rooms) all returned expected data; transaction was rolled back, no data persisted. Warm single-statement access query ~260 ms; message create ~540 ms (2 round trips). |
+
+## Light theme & UI consistency pass (2026-12-29)
+
+Replaced the dark default / dual-theme presentation with one consistent light
+palette and removed decorative gradients and image-like preview artwork.
+
+- `apps/web/src/app/globals.css`: single warm-paper light token set on `:root`
+  with one deep-blue accent (`--ast-accent: #2e4a7d`, `--ast-accent-hover`),
+  dark ink/muted text, semantic status colours, `--ast-media` for video
+  stages, softened raised/pressed/overlay shadows. Removed the dark palette.
+  Border token darkened to `#8a7f70` so control outlines meet 3:1 contrast.
+- `apps/web/src/app/layout.tsx`: HTML renders with `data-theme="light"`,
+  inline script locks light theme, `themeColor` and SVG favicon/logo colours
+  aligned with the light accent.
+- `apps/web/src/lib/theme.ts` / `preferences-sync.tsx`: stored or account
+  `dark`/`system` preferences normalise to light; density and reduced-motion
+  preferences are still applied.
+- Removed the radial-gradient overlays from `(auth)/layout.tsx` and
+  `(public)/page.tsx`; rewrote the landing page as tokenised sections
+  (hero, pillars, steps, CTA) without fake workspace imagery or gradients.
+- Consistent semantic surfaces across app shell, Hub sidebar, chat, voice,
+  settings, members, invites, admin and dialogs: `bg-surface` cards/headers/
+  composers, `bg-canvas` recessed areas, `bg-sidebar`/`bg-rail` chrome,
+  `bg-accent/10 text-accent` active nav/selected states, `border-line/30–35`
+  separators and full `border-line` control outlines with `border-focus` focus.
+- Replaced hard-coded avatar colour swatches and raw avatar border colours
+  with tokenised initials avatars; replaced `bg-black/60` video backdrop with
+  `bg-media`; unified button destructive/primary hover and badge/alert/toast
+  tone styling; normalised heading weights and admin stats typography.
+- Verified WCAG AA contrast for key pairings in the new palette: body text
+  14.55:1, secondary 7.94:1, muted ≥5.1:1 on standard surfaces (4.52:1 on
+  active), accent 7.99:1 on canvas / 8.65:1 on surface, white on accent 8.78:1,
+  status colours 5.98–7.02:1, focus ring ≥8.54:1, border 3.57:1 on canvas.
+- Removed the inline theme `<script>` from `layout.tsx` (React 19 errored on
+  script tags rendered in client components; the static `data-theme="light"`
+  attribute already enforces the palette) and updated `PreferencesSync`.
+- Fixed SSR/hydration date mismatches: `lib/utils.ts` uses fixed `en-US`
+  formatting with UTC for date-only values, `invites-panel` now uses
+  `formatDate`, and chat time/day labels use `suppressHydrationWarning` for
+  local-time display.
+
+### Verification (this pass)
+
+| Command | Result | Details |
+| --- | --- | --- |
+| `pnpm typecheck` | **PASSED** | 0 errors across all 6 workspace packages. |
+| `pnpm lint` | **PASSED** | ESLint 0 errors/warnings. |
+| `pnpm test` | **PASSED** | 5 test files, 32 tests passed, 0 failed. |
+| Dev server HTTP smoke (`localhost:3000`) | **PASSED** | `/` and `/sign-in` returned 200 with `data-theme="light"` and zero `radial-gradient` occurrences; signed-in requests to `/home`, `/hubs`, `/settings/profile`, Hub home, text room, voice room and members returned 200 with expected content; owner admin returned 200 and non-admin admin returned 307 to the Hub home (authorization preserved). |
+| `pnpm build` | **BLOCKED (unchanged)** | Still exits 1 on Next.js 16.4.3's security advisory guard; no UI compile errors seen. |

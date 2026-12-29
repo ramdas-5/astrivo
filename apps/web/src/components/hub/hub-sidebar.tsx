@@ -53,7 +53,7 @@ export function HubSidebar({ hub, categories, memberCount, permissions }: HubSid
       <div className="flex flex-col gap-2 border-b border-line/30 px-3 py-3">
         <Link
           href={`/h/${hub.id}`}
-          className="flex items-start justify-between gap-2 rounded-sm p-1 hover:bg-surface"
+          className="flex items-start justify-between gap-2 rounded-sm p-1 hover:bg-hover"
         >
           <span className="min-w-0">
             <span className="block truncate text-body-strong font-semibold">{hub.name}</span>
@@ -73,7 +73,9 @@ export function HubSidebar({ hub, categories, memberCount, permissions }: HubSid
           href={`/h/${hub.id}`}
           className={cn(
             'flex items-center gap-2 rounded-sm px-2 py-1.5 text-meta transition-colors hover:bg-hover',
-            pathname === `/h/${hub.id}` ? 'bg-active text-ink' : 'text-ink-secondary',
+            pathname === `/h/${hub.id}`
+              ? 'bg-accent/10 font-medium text-accent'
+              : 'text-ink-secondary hover:text-ink',
           )}
         >
           <LayoutDashboard className="size-4" aria-hidden="true" />
@@ -129,16 +131,28 @@ export function HubSidebar({ hub, categories, memberCount, permissions }: HubSid
                             className={cn(
                               'flex items-center gap-2 rounded-sm px-2 py-1.5 text-meta transition-colors',
                               active
-                                ? 'bg-active text-ink'
+                                ? 'bg-accent/10 font-medium text-accent'
                                 : unread > 0
                                   ? 'font-medium text-ink hover:bg-hover'
                                   : 'text-ink-secondary hover:bg-hover hover:text-ink',
                             )}
                           >
                             {room.kind === 'voice' ? (
-                              <Volume2 className="size-4 shrink-0 text-muted" aria-hidden="true" />
+                              <Volume2
+                                className={cn(
+                                  'size-4 shrink-0',
+                                  active ? 'text-accent' : 'text-muted',
+                                )}
+                                aria-hidden="true"
+                              />
                             ) : (
-                              <Hash className="size-4 shrink-0 text-muted" aria-hidden="true" />
+                              <Hash
+                                className={cn(
+                                  'size-4 shrink-0',
+                                  active ? 'text-accent' : 'text-muted',
+                                )}
+                                aria-hidden="true"
+                              />
                             )}
                             <span className="min-w-0 flex-1 truncate">{room.name}</span>
                             {unread > 0 ? <CountBadge count={unread} label="unread messages" /> : null}
@@ -178,9 +192,9 @@ export function HubSidebar({ hub, categories, memberCount, permissions }: HubSid
 
   return (
     <>
-      <div className="flex items-center justify-between gap-2 border-b border-line/30 bg-sidebar px-3 py-2 md:hidden">
+      <div className="flex items-center justify-between gap-2 border-b border-line/30 bg-surface px-3 py-2 md:hidden">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="grid size-8 shrink-0 place-items-center rounded-xs border border-line/40 bg-surface text-caption font-semibold">
+          <span className="grid size-8 shrink-0 place-items-center rounded-xs border border-accent/20 bg-accent/10 text-caption font-semibold text-accent">
             {hub.name.slice(0, 2).toUpperCase()}
           </span>
           <div className="min-w-0">
@@ -201,7 +215,7 @@ export function HubSidebar({ hub, categories, memberCount, permissions }: HubSid
         </Button>
       </div>
 
-      <aside className="hidden w-[264px] shrink-0 flex-col border-r border-line/25 bg-sidebar md:flex">
+      <aside className="hidden w-[264px] shrink-0 flex-col border-r border-line/30 bg-sidebar md:flex">
         {content}
       </aside>
 
@@ -216,7 +230,7 @@ export function HubSidebar({ hub, categories, memberCount, permissions }: HubSid
             role="dialog"
             aria-modal="true"
             aria-label={`${hub.name} navigation`}
-            className="absolute inset-y-0 left-0 flex w-[86%] max-w-xs flex-col border-r border-line/40 bg-sidebar shadow-overlay"
+            className="absolute inset-y-0 left-0 flex w-[86%] max-w-xs flex-col border-r border-line/40 bg-surface shadow-overlay"
             onKeyDown={(event) => {
               if (event.key === 'Escape') setMobileOpen(false);
             }}
@@ -258,7 +272,9 @@ function SideLink({
       aria-current={active ? 'page' : undefined}
       className={cn(
         'flex items-center gap-2 rounded-sm px-2 py-1.5 text-meta transition-colors',
-        active ? 'bg-active text-ink' : 'text-ink-secondary hover:bg-hover hover:text-ink',
+        active
+          ? 'bg-accent/10 font-medium text-accent'
+          : 'text-ink-secondary hover:bg-hover hover:text-ink',
       )}
     >
       {icon}

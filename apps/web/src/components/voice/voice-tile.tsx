@@ -28,10 +28,8 @@ export function ParticipantTile({ participant }: { participant: VoiceParticipant
   return (
     <li
       className={cn(
-        'relative flex min-h-32 flex-col justify-end overflow-hidden rounded-md border bg-canvas p-3 transition-[border-color,box-shadow] duration-[220ms]',
-        participant.speaking
-          ? 'border-focus shadow-[0_0_0_2px_var(--ast-focus)]'
-          : 'border-line/35',
+        'relative flex min-h-32 flex-col justify-end overflow-hidden rounded-md border bg-canvas p-3 transition-[border-color,box-shadow] duration-200',
+        participant.speaking ? 'border-focus ring-2 ring-focus' : 'border-line/35',
       )}
     >
       {hasVideo ? (
@@ -42,7 +40,7 @@ export function ParticipantTile({ participant }: { participant: VoiceParticipant
         </span>
       )}
 
-      <div className="relative z-10 flex items-center justify-between gap-2 rounded-sm bg-canvas/85 px-2 py-1 backdrop-blur-sm">
+      <div className="relative z-10 flex items-center justify-between gap-2 rounded-sm border border-line/30 bg-surface px-2 py-1">
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate text-caption font-medium">
             {participant.name}
@@ -75,7 +73,7 @@ export function ScreenShareTile({ identity, name }: { identity: string; name: st
         <MonitorUp className="size-4 text-accent" aria-hidden="true" />
         {name} is sharing a screen
       </div>
-      <div className="relative aspect-video bg-black/60">
+      <div className="relative aspect-video bg-media">
         <TrackVideo track={track} muted />
       </div>
     </div>

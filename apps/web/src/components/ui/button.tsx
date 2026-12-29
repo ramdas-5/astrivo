@@ -10,14 +10,14 @@ const base =
 
 const variants: Record<ButtonVariant, string> = {
   primary:
-    'bg-accent text-on-accent shadow-raised hover:brightness-[1.06] active:brightness-[0.96] active:shadow-pressed',
+    'bg-accent text-on-accent shadow-raised hover:bg-accent-hover active:shadow-pressed',
   secondary:
-    'bg-surface text-ink border border-line/45 shadow-raised hover:bg-hover active:bg-active active:shadow-pressed',
+    'bg-surface text-ink border border-line hover:bg-hover active:bg-active active:shadow-pressed',
   quiet:
-    'text-ink-secondary hover:bg-surface hover:text-ink active:bg-hover active:text-ink',
+    'text-ink-secondary hover:bg-hover hover:text-ink active:bg-active active:text-ink',
   destructive:
-    'bg-danger/15 text-danger border border-danger/50 hover:bg-danger/25 active:shadow-pressed',
-  link: 'text-ink underline decoration-line/70 underline-offset-4 hover:decoration-ink px-0',
+    'bg-danger/10 text-danger border border-danger/40 hover:bg-danger/15 active:shadow-pressed',
+  link: 'text-accent underline decoration-accent/50 underline-offset-4 hover:decoration-accent px-0',
 };
 
 const sizes: Record<ButtonSize, string> = {

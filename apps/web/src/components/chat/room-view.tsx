@@ -377,7 +377,7 @@ export function RoomView({
       aria-label={`#${room.name}`}
       className="flex min-h-0 flex-1 flex-col bg-canvas"
     >
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line/30 bg-canvas/95 px-4 py-2.5">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line/30 bg-surface px-4 py-2.5">
         <div className="min-w-0">
           <h1 className="flex items-center gap-2 text-body-strong font-semibold">
             <span className="text-muted" aria-hidden="true">#</span>
@@ -454,23 +454,28 @@ export function RoomView({
                 {!previous || !sameDay(previous.createdAt, message.createdAt) ? (
                   <div className="flex items-center gap-3 py-3" role="separator" aria-label={formatDay(message.createdAt)}>
                     <span className="h-px flex-1 bg-line/25" />
-                    <span className="text-caption font-medium text-muted">{formatDay(message.createdAt)}</span>
+                    <span className="text-caption font-medium text-muted" suppressHydrationWarning>
+                      {formatDay(message.createdAt)}
+                    </span>
                     <span className="h-px flex-1 bg-line/25" />
                   </div>
                 ) : null}
 
                 <article
                   className={cn(
-                    'group relative flex gap-3 rounded-sm px-2 py-1.5 transition-colors hover:bg-surface/50',
+                    'group relative flex gap-3 rounded-sm px-2 py-1.5 transition-colors hover:bg-hover',
                     grouped ? 'mt-0' : 'mt-3',
-                    message.body.includes(`@${me.username}`) && !mine && 'bg-mention/40',
+                    message.body.includes(`@${me.username}`) && !mine && 'bg-mention',
                   )}
                 >
                   <div className="w-10 shrink-0">
                     {!grouped ? (
                       <Avatar name={message.author.displayName} color={message.author.color} size="sm" />
                     ) : (
-                      <span className="block pt-1 text-center text-caption text-transparent group-hover:text-muted">
+                      <span
+                        className="block pt-1 text-center text-caption text-transparent group-hover:text-muted"
+                        suppressHydrationWarning
+                      >
                         {formatTime(message.createdAt).replace(/\s?[AP]M/, '')}
                       </span>
                     )}
@@ -480,7 +485,11 @@ export function RoomView({
                       <p className="flex flex-wrap items-baseline gap-2">
                         <span className="text-meta font-semibold">{message.author.displayName}</span>
                         <span className="text-caption text-muted">@{message.author.username}</span>
-                        <time dateTime={message.createdAt} className="text-caption text-muted">
+                        <time
+                          dateTime={message.createdAt}
+                          className="text-caption text-muted"
+                          suppressHydrationWarning
+                        >
                           {formatTime(message.createdAt)}
                         </time>
                       </p>
@@ -503,7 +512,7 @@ export function RoomView({
                           aria-label="Edit message"
                           maxLength={4000}
                           rows={3}
-                          className="w-full rounded-sm border border-line/45 bg-canvas px-3 py-2 text-body"
+                          className="w-full rounded-sm border border-line bg-surface px-3 py-2 text-body"
                           autoFocus
                         />
                         <div className="flex gap-2">
@@ -626,7 +635,7 @@ export function RoomView({
         {typingLabel}
       </div>
 
-      <div className="border-t border-line/30 bg-sidebar/60 p-3">
+      <div className="border-t border-line/30 bg-surface p-3">
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -654,7 +663,7 @@ export function RoomView({
             placeholder={
               canSend ? `Message #${room.name}` : 'Your role is read-only in this room.'
             }
-            className="scroll-contained min-h-11 max-h-40 flex-1 resize-none rounded-sm border border-line/45 bg-canvas px-3 py-2 text-body placeholder:text-muted focus-visible:border-focus disabled:opacity-60"
+            className="scroll-contained min-h-11 max-h-40 flex-1 resize-none rounded-sm border border-line bg-canvas px-3 py-2 text-body placeholder:text-muted transition-colors duration-200 hover:border-ink-secondary focus-visible:border-focus disabled:opacity-60"
           />
           <div className="flex flex-col items-end gap-1">
             <Button

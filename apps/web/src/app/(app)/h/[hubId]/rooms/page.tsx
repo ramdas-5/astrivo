@@ -30,7 +30,7 @@ export default async function HubRoomsPage({
     <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col p-4 md:p-8">
       <div className="mb-6 flex items-center justify-between gap-4 border-b border-line/30 pb-4">
         <div>
-          <h1 className="text-page font-bold tracking-tight text-ink">Room Directory</h1>
+          <h1 className="text-page font-semibold tracking-tight text-ink">Room Directory</h1>
           <p className="text-meta text-muted">
             All text and voice channels in {access.hub.name} grouped by category.
           </p>
@@ -65,10 +65,10 @@ export default async function HubRoomsPage({
                     <Link
                       key={room.id}
                       href={href}
-                      className="flex items-center justify-between gap-3 rounded-md border border-line/30 bg-surface p-4 hover:bg-hover transition-colors shadow-raised"
+                      className="flex items-center justify-between gap-3 rounded-md border border-line/35 bg-surface p-4 transition-colors hover:bg-hover"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="grid size-9 shrink-0 place-items-center rounded-xs bg-raised text-accent">
+                        <div className="grid size-9 shrink-0 place-items-center rounded-xs bg-accent/10 text-accent">
                           {room.kind === 'voice' ? (
                             <Volume2 className="size-4" aria-hidden="true" />
                           ) : (

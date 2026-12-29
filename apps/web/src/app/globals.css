@@ -6,76 +6,48 @@
  * values. Contrast pairings were checked against WCAG 2.2 AA.
  * ──────────────────────────────────────────────────────────────────────────── */
 
-:root {
-  color-scheme: dark;
+:root,
+[data-theme='light'] {
+  color-scheme: light;
 
-  --ast-canvas: #17120f;
-  --ast-rail: #100d0b;
-  --ast-sidebar: #211914;
-  --ast-surface: #2b211b;
-  --ast-raised: #47331f;
-  --ast-hover: #523c29;
-  --ast-active: #62472e;
-  --ast-ink: #f5e9d8;
-  --ast-ink-secondary: #d4b08f;
-  --ast-muted: #b9a18b;
-  --ast-accent: #d4b08f;
-  --ast-on-accent: #36261a;
-  --ast-line: #92775e;
-  --ast-focus: #f3ce9b;
-  --ast-success: #b5e2bc;
-  --ast-warning: #ffd09a;
-  --ast-danger: #ffb4a3;
-  --ast-overlay: rgba(0, 0, 0, 0.72);
+  /* Single light palette: warm paper surfaces + one deep blue accent. */
+  --ast-canvas: #f6f4ef;
+  --ast-rail: #eeeae2;
+  --ast-sidebar: #f1eee7;
+  --ast-surface: #fffdfa;
+  --ast-raised: #e6e0d5;
+  --ast-hover: #ece7de;
+  --ast-active: #e1dacd;
+  --ast-ink: #25211c;
+  --ast-ink-secondary: #514a41;
+  --ast-muted: #675f55;
+  --ast-accent: #2e4a7d;
+  --ast-accent-hover: #243b66;
+  --ast-on-accent: #ffffff;
+  --ast-line: #8a7f70;
+  --ast-focus: #1e3a6b;
+  --ast-success: #166534;
+  --ast-warning: #8a4b08;
+  --ast-danger: #b42318;
+  --ast-overlay: rgba(37, 33, 28, 0.5);
 
-  --ast-room-unread: #f3ce9b;
-  --ast-mention: #3a2b1d;
+  --ast-room-unread: #2e4a7d;
+  --ast-mention: #e6edf8;
+  --ast-media: #1b1815;
 
   --shadow-raised:
-    0 1px 0 rgb(245 233 216 / 0.08) inset, 0 10px 24px rgb(0 0 0 / 0.36),
-    0 2px 6px rgb(0 0 0 / 0.28);
+    0 1px 0 rgb(255 255 255 / 0.8) inset, 0 1px 2px rgb(37 33 28 / 0.06),
+    0 8px 22px rgb(37 33 28 / 0.08);
   --shadow-pressed:
-    0 2px 6px rgb(0 0 0 / 0.4) inset, 0 1px 0 rgb(245 233 216 / 0.06) inset;
+    0 1px 2px rgb(37 33 28 / 0.14) inset, 0 1px 0 rgb(255 255 255 / 0.55) inset;
   --shadow-overlay:
-    0 32px 80px rgb(0 0 0 / 0.6), 0 2px 0 rgb(245 233 216 / 0.08) inset;
+    0 24px 60px rgb(37 33 28 / 0.18), 0 1px 0 rgb(255 255 255 / 0.75) inset;
 
   --hub-rail-width: 72px;
   --sidebar-width: 264px;
   --context-width: 280px;
   --header-height: 56px;
   --composer-min-height: 56px;
-}
-
-[data-theme='light'] {
-  color-scheme: light;
-
-  --ast-canvas: #f6ebdd;
-  --ast-rail: #e5d3bf;
-  --ast-sidebar: #efe0cf;
-  --ast-surface: #fff5e9;
-  --ast-raised: #e6d0b8;
-  --ast-hover: #ead6be;
-  --ast-active: #dfc6a9;
-  --ast-ink: #36261a;
-  --ast-ink-secondary: #624631;
-  --ast-muted: #71513d;
-  --ast-accent: #47331f;
-  --ast-on-accent: #fff5e9;
-  --ast-line: #9b785c;
-  --ast-focus: #6a3f1d;
-  --ast-success: #175f37;
-  --ast-warning: #83500b;
-  --ast-danger: #992b25;
-  --ast-overlay: rgba(54, 38, 26, 0.55);
-  --ast-room-unread: #6a3f1d;
-  --ast-mention: #e6d0b8;
-
-  --shadow-raised:
-    0 1px 0 rgb(255 255 255 / 0.55) inset, 0 10px 22px rgb(54 38 26 / 0.16);
-  --shadow-pressed:
-    0 2px 5px rgb(54 38 26 / 0.22) inset, 0 1px 0 rgb(255 255 255 / 0.4) inset;
-  --shadow-overlay:
-    0 30px 70px rgb(54 38 26 / 0.28), 0 1px 0 rgb(255 255 255 / 0.5) inset;
 }
 
 @theme inline {
@@ -94,6 +66,7 @@
   --color-ink-secondary: var(--ast-ink-secondary);
   --color-muted: var(--ast-muted);
   --color-accent: var(--ast-accent);
+  --color-accent-hover: var(--ast-accent-hover);
   --color-on-accent: var(--ast-on-accent);
   --color-line: var(--ast-line);
   --color-focus: var(--ast-focus);
@@ -102,6 +75,7 @@
   --color-danger: var(--ast-danger);
   --color-overlay: var(--ast-overlay);
   --color-mention: var(--ast-mention);
+  --color-media: var(--ast-media);
 
   --spacing-1: 4px;
   --spacing-2: 5px;

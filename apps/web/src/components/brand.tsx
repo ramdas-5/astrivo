@@ -54,7 +54,7 @@ export function Wordmark({ className }: { className?: string }) {
 export function BrandLockup({ className }: { className?: string }) {
   return (
     <div className={cn('flex items-center gap-3', className)}>
-      <span className="grid size-10 place-items-center rounded-md bg-raised text-accent shadow-raised">
+      <span className="grid size-10 place-items-center rounded-md border border-accent/20 bg-accent/10 text-accent">
         <BrandMark size={24} />
       </span>
       <span className="leading-tight">

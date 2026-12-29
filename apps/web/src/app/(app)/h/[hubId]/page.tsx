@@ -18,11 +18,11 @@ export default async function HubHomePage({ params }: { params: Promise<{ hubId:
 
   return (
     <div className="scroll-contained flex-1">
-      <header className="border-b border-line/25 bg-sidebar/40 px-4 py-6 sm:px-6">
+      <header className="border-b border-line/30 bg-surface px-4 py-6 sm:px-6">
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-start gap-4">
-              <span className="grid size-14 shrink-0 place-items-center rounded-md border border-line/40 bg-raised text-section font-semibold text-ink shadow-raised">
+              <span className="grid size-14 shrink-0 place-items-center rounded-md border border-accent/20 bg-accent/10 text-section font-semibold text-accent">
                 {hub.name.slice(0, 2).toUpperCase()}
               </span>
               <div>
@@ -113,7 +113,7 @@ export default async function HubHomePage({ params }: { params: Promise<{ hubId:
                         }
                         className="flex items-start gap-3 rounded-md border border-line/35 bg-surface p-3 transition-colors hover:bg-hover"
                       >
-                        <span className="grid size-8 shrink-0 place-items-center rounded-xs border border-line/35 bg-raised text-ink-secondary">
+                        <span className="grid size-8 shrink-0 place-items-center rounded-xs border border-accent/20 bg-accent/10 text-accent">
                           {room.kind === 'voice' ? (
                             <Volume2 className="size-4" aria-hidden="true" />
                           ) : (

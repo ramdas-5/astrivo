@@ -31,7 +31,7 @@ export function SettingsNav() {
             className={cn(
               'flex items-center gap-2.5 whitespace-nowrap rounded-sm px-3 py-2 text-meta transition-colors',
               active
-                ? 'bg-raised font-medium text-ink shadow-pressed'
+                ? 'bg-accent/10 font-medium text-accent shadow-pressed'
                 : 'text-ink-secondary hover:bg-hover hover:text-ink',
             )}
           >

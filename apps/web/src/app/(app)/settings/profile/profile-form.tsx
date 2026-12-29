@@ -9,15 +9,6 @@ import { Field, TextAreaField } from '@/components/ui/field';
 import { useToast } from '@/components/ui/toast';
 import { Avatar } from '@/components/ui/avatar';
 
-const AVATAR_COLORS = [
-  '#D4B08F', // warm sand (default)
-  '#B5E2BC', // sage green
-  '#FFD09A', // amber
-  '#FFB4A3', // terracotta
-  '#A3C9FF', // sky blue
-  '#D0B4FF', // soft lavender
-];
-
 export function ProfileForm({ me }: { me: MeDto }) {
   const router = useRouter();
   const toast = useToast();
@@ -27,7 +18,6 @@ export function ProfileForm({ me }: { me: MeDto }) {
   const [bio, setBio] = useState(me.bio ?? '');
   const [location, setLocation] = useState(me.location ?? '');
   const [linksText, setLinksText] = useState((me.links ?? []).join('\n'));
-  const [avatarColor, setAvatarColor] = useState(me.color);
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -62,30 +52,18 @@ export function ProfileForm({ me }: { me: MeDto }) {
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-      <div className="flex items-center gap-4 rounded-sm border border-line/20 bg-canvas/40 p-4">
-        <Avatar name={displayName || me.username} color={avatarColor} size="lg" />
+      <div className="flex items-center gap-4 rounded-sm border border-line/30 bg-canvas p-4">
+        <Avatar name={displayName || me.username} size="lg" />
         <div className="flex flex-col gap-1">
-          <p className="text-meta font-medium text-ink">Avatar appearance</p>
-          <div className="flex items-center gap-2">
-            {AVATAR_COLORS.map((color) => (
-              <button
-                key={color}
-                type="button"
-                onClick={() => setAvatarColor(color)}
-                className="size-7 rounded-full border-2 transition-transform hover:scale-110"
-                style={{
-                  backgroundColor: color,
-                  borderColor: avatarColor === color ? 'var(--ast-focus)' : 'transparent',
-                }}
-                aria-label={`Color ${color}`}
-              />
-            ))}
-          </div>
+          <p className="text-meta font-medium text-ink">Avatar</p>
+          <p className="text-caption text-muted">
+            Your initials are used as a consistent, accessible avatar across Astrivo.
+          </p>
         </div>
       </div>
 
       <Field
-        label="Display Name"
+        label="Display name"
         value={displayName}
         onChange={(e) => setDisplayName(e.target.value)}
         required
@@ -102,12 +80,12 @@ export function ProfileForm({ me }: { me: MeDto }) {
       />
 
       <TextAreaField
-        label="About Me (Bio)"
+        label="Bio"
         value={bio}
         onChange={(e) => setBio(e.target.value)}
         rows={4}
         maxLength={300}
-        hint="Max 300 characters. Express yourself."
+        hint="Up to 300 characters."
       />
 
       <Field
@@ -129,7 +107,7 @@ export function ProfileForm({ me }: { me: MeDto }) {
 
       <div className="flex justify-end pt-3">
         <Button variant="primary" size="md" type="submit" loading={loading}>
-          Save Profile Changes
+          Save changes
         </Button>
       </div>
     </form>

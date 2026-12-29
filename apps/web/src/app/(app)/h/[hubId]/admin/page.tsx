@@ -35,7 +35,7 @@ export default async function HubAdminOverviewPage({
             <span className="text-caption font-semibold uppercase tracking-wider">Members</span>
             <Users className="size-5 text-accent" aria-hidden="true" />
           </div>
-          <p className="mt-2 text-hero font-bold text-ink">{members.length}</p>
+          <p className="mt-2 text-hero font-semibold text-ink">{members.length}</p>
           <p className="text-caption text-muted">Active community participants</p>
         </div>
 
@@ -44,7 +44,7 @@ export default async function HubAdminOverviewPage({
             <span className="text-caption font-semibold uppercase tracking-wider">Rooms</span>
             <Hash className="size-5 text-accent" aria-hidden="true" />
           </div>
-          <p className="mt-2 text-hero font-bold text-ink">{totalRooms}</p>
+          <p className="mt-2 text-hero font-semibold text-ink">{totalRooms}</p>
           <p className="text-caption text-muted">Across {categories.length} categories</p>
         </div>
 
@@ -53,7 +53,7 @@ export default async function HubAdminOverviewPage({
             <span className="text-caption font-semibold uppercase tracking-wider">Access</span>
             <ShieldCheck className="size-5 text-accent" aria-hidden="true" />
           </div>
-          <p className="mt-2 text-section font-bold text-ink">
+          <p className="mt-2 text-section font-semibold text-ink">
             {access.isOwner ? 'Owner' : (access.roles[0]?.name ?? 'Member')}
           </p>
           <p className="text-caption text-muted">Hubs are invitation-only</p>
@@ -66,7 +66,7 @@ export default async function HubAdminOverviewPage({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Link
             href={`/h/${hubId}/admin/rooms`}
-            className="flex items-center justify-between rounded-sm border border-line/30 bg-canvas/60 p-4 transition-colors hover:bg-hover"
+            className="flex items-center justify-between rounded-sm border border-line/30 bg-canvas p-4 transition-colors hover:bg-hover"
           >
             <div className="flex items-center gap-3">
               <Hash className="size-5 text-accent" aria-hidden="true" />
@@ -80,7 +80,7 @@ export default async function HubAdminOverviewPage({
 
           <Link
             href={`/h/${hubId}/admin/roles`}
-            className="flex items-center justify-between rounded-sm border border-line/30 bg-canvas/60 p-4 transition-colors hover:bg-hover"
+            className="flex items-center justify-between rounded-sm border border-line/30 bg-canvas p-4 transition-colors hover:bg-hover"
           >
             <div className="flex items-center gap-3">
               <ShieldCheck className="size-5 text-accent" aria-hidden="true" />
@@ -94,7 +94,7 @@ export default async function HubAdminOverviewPage({
 
           <Link
             href={`/h/${hubId}/admin/members`}
-            className="flex items-center justify-between rounded-sm border border-line/30 bg-canvas/60 p-4 transition-colors hover:bg-hover"
+            className="flex items-center justify-between rounded-sm border border-line/30 bg-canvas p-4 transition-colors hover:bg-hover"
           >
             <div className="flex items-center gap-3">
               <Users className="size-5 text-accent" aria-hidden="true" />
@@ -108,7 +108,7 @@ export default async function HubAdminOverviewPage({
 
           <Link
             href={`/h/${hubId}/admin/invites`}
-            className="flex items-center justify-between rounded-sm border border-line/30 bg-canvas/60 p-4 transition-colors hover:bg-hover"
+            className="flex items-center justify-between rounded-sm border border-line/30 bg-canvas p-4 transition-colors hover:bg-hover"
           >
             <div className="flex items-center gap-3">
               <UserPlus className="size-5 text-accent" aria-hidden="true" />

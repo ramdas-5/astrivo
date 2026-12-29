@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useToast } from '@/components/ui/toast';
+import { formatDate } from '@/lib/utils';
 
 export function InvitesPanel({
   hubId,
@@ -100,7 +101,7 @@ export function InvitesPanel({
             return (
               <div
                 key={invite.id}
-                className="flex flex-col gap-2 rounded-md border border-line/30 bg-surface p-4 sm:flex-row sm:items-center sm:justify-between shadow-raised"
+                className="flex flex-col gap-2 rounded-md border border-line/35 bg-surface p-4 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="flex flex-col gap-1 min-w-0">
                   <div className="flex items-center gap-2">
@@ -119,7 +120,7 @@ export function InvitesPanel({
                   </div>
                   <p className="text-caption text-muted">
                     Created by {invite.createdByName} · {invite.usedCount} of {invite.maxUses} uses · Expires{' '}
-                    {new Date(invite.expiresAt).toLocaleDateString()}
+                    {formatDate(invite.expiresAt)}
                   </p>
                 </div>
 
@@ -216,7 +217,7 @@ export function InvitesPanel({
               ]}
             />
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-line/25">
+            <div className="flex justify-end gap-2 pt-3 border-t border-line/30">
               <Button variant="quiet" size="md" onClick={() => setDialogOpen(false)}>
                 Cancel
               </Button>

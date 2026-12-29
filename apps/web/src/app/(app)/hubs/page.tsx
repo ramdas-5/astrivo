@@ -14,7 +14,7 @@ export default async function HubsPage() {
 
   return (
     <div className="scroll-contained flex-1">
-      <header className="border-b border-line/25 bg-sidebar/40 px-4 py-6 sm:px-6">
+      <header className="border-b border-line/30 bg-surface px-4 py-6 sm:px-6">
         <div className="mx-auto flex w-full max-w-4xl flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-page font-semibold">Your Hubs</h1>
@@ -47,7 +47,7 @@ export default async function HubsPage() {
             {hubs.map((hub) => (
               <li key={hub.id}>
                 <div className="flex flex-wrap items-center gap-4 rounded-md border border-line/35 bg-surface p-4">
-                  <span className="grid size-12 shrink-0 place-items-center rounded-sm border border-line/40 bg-raised text-meta font-semibold">
+                  <span className="grid size-12 shrink-0 place-items-center rounded-sm border border-accent/20 bg-accent/10 text-meta font-semibold text-accent">
                     {hub.name.slice(0, 2).toUpperCase()}
                   </span>
                   <div className="min-w-0 flex-1">

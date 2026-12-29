@@ -26,7 +26,7 @@ export const metadata: Metadata = {
     icon: [
       {
         url: `data:image/svg+xml,${encodeURIComponent(
-          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#211914"/><g fill="none" stroke="#D4B08F" stroke-width="1.7"><ellipse cx="16" cy="16" rx="12" ry="5.6" transform="rotate(-24 16 16)"/><ellipse cx="16" cy="16" rx="12" ry="5.6" transform="rotate(38 16 16)" opacity=".55"/></g><circle cx="16" cy="16" r="3" fill="#F5E9D8"/></svg>',
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#2e4a7d"/><g fill="none" stroke="#ffffff" stroke-width="1.7"><ellipse cx="16" cy="16" rx="12" ry="5.6" transform="rotate(-24 16 16)"/><ellipse cx="16" cy="16" rx="12" ry="5.6" transform="rotate(38 16 16)" opacity=".6"/></g><circle cx="16" cy="16" r="3" fill="#ffffff"/></svg>',
         )}`,
         type: 'image/svg+xml',
       },
@@ -35,34 +35,14 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: '(prefers-color-scheme: dark)', color: '#17120f' },
-    { media: '(prefers-color-scheme: light)', color: '#f6ebdd' },
-  ],
+  themeColor: '#f6f4ef',
   width: 'device-width',
   initialScale: 1,
 };
 
-const themeScript = `
-(function () {
-  try {
-    var stored = localStorage.getItem('astrivo-theme');
-    var preference = stored === 'light' || stored === 'dark' ? stored : null;
-    var dark = preference ? preference === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    var density = localStorage.getItem('astrivo-density');
-    if (density === 'compact' || density === 'comfortable') document.documentElement.dataset.density = density;
-    if (localStorage.getItem('astrivo-reduced-motion') === 'true') document.documentElement.dataset.reducedMotion = 'true';
-  } catch (error) {}
-})();
-`;
-
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
-      </head>
+    <html lang="en" data-theme="light">
       <body>
         <ToastProvider>{children}</ToastProvider>
       </body>

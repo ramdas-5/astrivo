@@ -43,7 +43,7 @@ export default async function HubAdminMembersPage({
         {members.map((member) => (
           <div
             key={member.userId}
-            className="flex items-center justify-between gap-4 rounded-sm border border-line/25 bg-canvas/60 p-4"
+            className="flex items-center justify-between gap-4 rounded-sm border border-line/30 bg-canvas p-4"
           >
             <div className="flex items-center gap-3 min-w-0">
               <Avatar name={member.displayName} color={member.color} size="md" />

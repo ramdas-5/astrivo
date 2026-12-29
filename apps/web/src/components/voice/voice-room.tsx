@@ -58,7 +58,7 @@ export function VoiceRoomView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line/30 bg-canvas/95 px-4 py-2.5">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line/30 bg-surface px-4 py-2.5">
         <div className="flex items-center gap-2">
           <VolumeIcon />
           <div>
@@ -134,7 +134,7 @@ export function VoiceRoomView({
                 </p>
               ) : null}
 
-              <div className="raised-surface sticky bottom-3 mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-2 rounded-md border border-line/45 bg-sidebar px-3 py-2">
+              <div className="raised-surface sticky bottom-3 mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-2 rounded-md border border-line/45 bg-surface px-3 py-2">
                 <Button
                   variant={voice.microphone ? 'secondary' : 'quiet'}
                   onClick={() => void voice.toggleMicrophone()}
@@ -184,7 +184,7 @@ export function VoiceRoomView({
             </>
           ) : (
             <div className="grid gap-5 lg:grid-cols-[1.05fr_0.95fr]">
-              <section className="flex flex-col items-center justify-center gap-4 rounded-md border border-line/35 bg-canvas p-8">
+              <section className="flex flex-col items-center justify-center gap-4 rounded-md border border-line/35 bg-surface p-8">
                 <span className="relative">
                   <Avatar name={me.displayName} color={me.color} size="xl" />
                   <span className="absolute -bottom-1 -right-1 grid size-7 place-items-center rounded-pill border border-line/50 bg-surface text-ink-secondary">
@@ -263,7 +263,7 @@ export function VoiceRoomView({
             </div>
           )}
 
-          <section className="rounded-md border border-line/35 bg-surface/60 p-4">
+          <section className="rounded-md border border-line/35 bg-surface p-4">
             <h2 className="text-meta font-semibold">How this room behaves</h2>
             <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-caption text-muted">
               <li>Media travels over WebRTC through LiveKit; Astrivo only issues scoped grants.</li>
@@ -280,7 +280,7 @@ export function VoiceRoomView({
 
 function VolumeIcon() {
   return (
-    <span className="grid size-9 place-items-center rounded-sm border border-line/40 bg-raised text-accent">
+    <span className="grid size-9 place-items-center rounded-sm border border-accent/20 bg-accent/10 text-accent">
       <AudioLines className="size-4" aria-hidden="true" />
     </span>
   );
@@ -304,7 +304,7 @@ function ToggleRow({
   return (
     <label
       className={cn(
-        'flex items-start gap-3 rounded-sm border border-line/35 bg-canvas px-3 py-2',
+        'flex items-start gap-3 rounded-sm border border-line/35 bg-canvas px-3 py-2.5',
         disabled && 'opacity-60',
       )}
     >

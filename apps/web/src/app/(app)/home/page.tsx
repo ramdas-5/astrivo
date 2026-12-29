@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, Plus, Settings, UsersRound } from 'lucide-react';
+import { ArrowRight, Check, Plus, Settings, UsersRound } from 'lucide-react';
 import { loadAppShell } from '@/lib/server-data';
 import { buttonClass } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -11,7 +11,7 @@ export default async function HomePage() {
 
   return (
     <div className="scroll-contained flex-1">
-      <header className="border-b border-line/25 bg-sidebar/40 px-4 py-6 sm:px-6">
+      <header className="border-b border-line/30 bg-surface px-4 py-6 sm:px-6">
         <div className="mx-auto flex w-full max-w-5xl flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-caption uppercase tracking-wide text-muted">Personal home</p>
@@ -60,7 +60,7 @@ export default async function HomePage() {
                     className="flex h-full flex-col gap-2 rounded-md border border-line/35 bg-surface p-4 transition-colors hover:bg-hover"
                   >
                     <span className="flex items-center gap-3">
-                      <span className="grid size-10 shrink-0 place-items-center rounded-sm border border-line/40 bg-raised text-meta font-semibold">
+                      <span className="grid size-10 shrink-0 place-items-center rounded-sm border border-accent/20 bg-accent/10 text-meta font-semibold text-accent">
                         {hub.name.slice(0, 2).toUpperCase()}
                       </span>
                       <span className="min-w-0">
@@ -135,10 +135,10 @@ function ReadinessRow({
     <li className="flex items-center justify-between gap-2">
       <span className="flex items-center gap-2">
         <span
-          className={`grid size-4 place-items-center rounded-pill border text-[9px] ${done ? 'border-success bg-success/20 text-success' : 'border-line/50 text-muted'}`}
+          className={`grid size-4 place-items-center rounded-pill border ${done ? 'border-success/40 bg-success/10 text-success' : 'border-line/50 text-muted'}`}
           aria-hidden="true"
         >
-          {done ? '✓' : ''}
+          {done ? <Check className="size-2.5" strokeWidth={3} /> : null}
         </span>
         {label}
         <span className="sr-only">{done ? 'done' : 'not done'}</span>
