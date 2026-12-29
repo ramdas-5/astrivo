@@ -9,7 +9,9 @@ import {
   Mic,
   MicOff,
   MonitorUp,
+  Pause,
   PhoneOff,
+  Play,
   PlugZap,
   SwitchCamera,
 } from 'lucide-react';
@@ -245,6 +247,18 @@ export function VoiceRoomView({
                   <PhoneOff className="size-4" />
                   <span className="hidden sm:inline">Leave</span>
                 </Button>
+                <Button
+                  variant={voice.soundEnabled ? 'quiet' : 'secondary'}
+                  onClick={voice.toggleSound}
+                  aria-pressed={voice.soundEnabled}
+                  aria-label={voice.soundEnabled ? 'Pause room sounds' : 'Play room sounds'}
+                  title={voice.soundEnabled ? 'Pause room sounds' : 'Play room sounds'}
+                >
+                  {voice.soundEnabled ? <Pause className="size-4" /> : <Play className="size-4" />}
+                  <span className="hidden sm:inline">
+                    {voice.soundEnabled ? 'Pause sound' : 'Play sound'}
+                  </span>
+                </Button>
               </div>
 
               {!voice.screenSupported ? (
@@ -369,6 +383,10 @@ export function VoiceRoomView({
               </li>
               <li>Leaving ends your participation. Closing the tab may keep your seat until the gateway revalidates.</li>
               <li>Screen sharing needs a desktop browser. Phones and tablets cannot capture a screen from a web browser.</li>
+              <li>
+                Room sounds play in every browser in the room when someone joins or leaves. Use
+                Pause sound to silence them in this tab.
+              </li>
               <li>A live screen share appears as a card; open it to watch, use Fullscreen, or choose Actual size to scroll the shared screen.</li>
               <li>With your camera on, Flip switches between the front and back camera on phones.</li>
               <li>Hub moderators can remove you from voice when they kick or ban you.</li>

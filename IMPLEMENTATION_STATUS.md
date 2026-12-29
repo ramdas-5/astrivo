@@ -368,3 +368,29 @@ or screen permissions up front.
 - **Camera flip** (`voice-provider.tsx`, `voice-room.tsx`, `voice-dock.tsx`): new `switchCamera` action lists `videoinput` devices and switches via `room.switchActiveDevice`, with a `restartTrack({ facingMode })` fallback for browsers that hide the second camera; it shows "No other camera was found on this device." when only one camera exists or the switch failed. A **Flip** control appears while the camera is on (room controls and voice dock). The local preview mirrors only the front camera; a rear camera is not mirrored.
 - **Scroll** (`voice-dock.tsx`, `voice-tile.tsx`): the voice dock is now hidden on the room's own page at all widths, so it no longer covers the mobile controls/scroll area; the screen-share viewer's Actual size mode is scrollable in both directions. Main-page scrolling in the voice room was re-tested in headless Chrome (desktop 1264×649 and mobile-width 500×749) with screen share active: wheel and touch drag both move the `.scroll-contained` area (scrollTop 0 → 323 / 0 → 182).
 - **Verification (this pass)**: `pnpm typecheck` passed, `pnpm lint` passed, `pnpm test` passed (6 files, 35 tests). Browser smoke via headless Chrome: two accounts joined the same LiveKit room, camera + screen share started, remote camera and screen share decoded at 1920×1080, share card opened the viewer, Actual size scrolled to (688, 497) over the 1920×1080 share, Fullscreen button present; Flip with the single fake camera showed the honest "No other camera was found on this device." toast. Not verified: real front/back camera switching on a physical phone (fake device has one camera), real phone browser rendering, and `pnpm build` (known pre-existing Next.js 16.4.3 guard).
+
+## Room join/leave sounds (2026-12-29)
+
+### Implementation
+
+- **`room-sound-tracker.ts`**: pure classifier for LiveKit participant events. It seeds itself with the participants present when the local client joins, so existing room members do not produce spurious "in" sounds, then returns `in` for a genuinely new remote participant and `out` for a remote participant that was present and left. It deliberately ignores the local participant's own disconnect because the provider plays the exit sound once before disconnecting.
+- **`use-room-sounds.ts`**: client hook that plays `/audio/room_in.wav` and `/audio/room_out.wav` from reusable `HTMLAudioElement`s (no overlapping element creation), at 0.7 volume. Pause/play persists per browser in `localStorage` (`astrivo:room-sounds`, default on). Toggling off stops any cue in flight. Playback is best-effort: an autoplay-policy rejection stays silent instead of breaking the voice call.
+- **`voice-provider.tsx`**:
+  - Joining a room plays `room_in` after the LiveKit connection is established (the joiner hears it) and seeds the tracker with the existing remote participants.
+  - `ParticipantConnected` for a new remote identity plays `room_in` for everyone already in the room (and the joiner already heard the explicit cue).
+  - `ParticipantDisconnected` for a remote identity plays `room_out` for everyone remaining.
+  - Leaving (including switching rooms) plays `room_out` before disconnecting, so the person who quit hears it too.
+  - Network drops reset the tracker without playing a "you left" cue; the remaining participants still hear the exit through their own `ParticipantDisconnected` events.
+- **`voice-room.tsx` / `voice-dock.tsx`**: Pause/Play sound control in the room control bar (with text on desktop) and in the floating voice dock. The room help list documents that sounds play in every browser in the room and can be paused per tab.
+- **Assets**: the supplied `room_in.wav` / `room_out.wav` were moved from `src/components/music assest/` to `public/audio/`. Turbopack cannot import `.wav` files from `src` (build error: "Unknown module type"), and Next serves `public` statically; the files are byte-identical and verified at `/audio/room_in.wav` and `/audio/room_out.wav` (`200`, `audio/wav`). Move them back only if a Turbopack loader is configured.
+
+### Verification (room sounds pass)
+
+| Command / check | Result | Details |
+| --- | --- | --- |
+| `pnpm typecheck` | **PASSED** | 0 errors across all 6 workspace packages. |
+| `pnpm lint` | **PASSED** | ESLint 0 errors/warnings. |
+| `pnpm test` | **PASSED** | 7 test files, 42 tests passed, 0 failed (7 new tracker cases: seeded participants silent, new join `in`, remote leave `out`, local leave ignored, no repeats, pre-settlement silence, reset/fresh session). |
+| `pnpm build` | **PASSED** | Next 16.4.3 Turbopack compiled successfully and listed all routes; exit 0. |
+| Static audio serving (`next start`, `localhost:3000`) | **PASSED** | `GET /audio/room_in.wav` and `/audio/room_out.wav` return 200 with `Content-Type: audio/wav`, correct lengths (264664 / 207272 bytes) and byte-identical bodies. |
+| Real LiveKit two-client sound test | **NOT RUN** | `LIVEKIT_URL`/`LIVEKIT_API_KEY`/`LIVEKIT_API_SECRET` are empty in this environment, so no LiveKit room could be joined. The event-to-sound classification is unit-tested; the provider wiring (join cue, remote join/leave cues, local exit cue) is verified by review and build, not by a live two-browser audio test. |

@@ -16,6 +16,8 @@ import type { MediaGrantDto } from '@astrivo/contracts';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { useToast } from '@/components/ui/toast';
 import { VoiceDock } from '@/components/voice/voice-dock';
+import { RoomSoundTracker, type RoomSoundTrigger } from './room-sound-tracker';
+import { useRoomSounds } from './use-room-sounds';
 
 export interface ActiveVoiceRoom {
   roomId: string;
@@ -80,6 +82,8 @@ interface VoiceApi {
   switchCamera: () => Promise<void>;
   toggleScreen: () => Promise<void>;
   clearError: () => void;
+  soundEnabled: boolean;
+  toggleSound: () => void;
 }
 
 const VoiceContext = createContext<VoiceApi | null>(null);
@@ -117,6 +121,14 @@ function describeParticipant(
 
 export function VoiceProvider({ children }: { children: ReactNode }) {
   const toast = useToast();
+  const roomSounds = useRoomSounds();
+  const playSound = roomSounds.play;
+  const playRoomSound = useCallback(
+    (trigger: RoomSoundTrigger) => playSound(trigger),
+    [playSound],
+  );
+  const trackerRef = useRef<RoomSoundTracker | null>(null);
+  const joinedRef = useRef(false);
   const [activeRoom, setActiveRoom] = useState<ActiveVoiceRoom | null>(null);
   const [status, setStatus] = useState<VoiceStatus>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -187,6 +199,11 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const leave = useCallback(async () => {
     const room = roomRef.current;
     const current = activeRef.current;
+    if (joinedRef.current) {
+      playRoomSound('out');
+      joinedRef.current = false;
+    }
+    trackerRef.current?.reset();
     roomRef.current = null;
     activeRef.current = null;
     setBusy(true);
@@ -216,7 +233,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       setLivekitRoom(null);
       setBusy(false);
     }
-  }, []);
+  }, [playRoomSound]);
 
   const join = useCallback(
     async (target: ActiveVoiceRoom, capabilities: VoiceJoinCapabilities) => {
@@ -259,9 +276,20 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         });
         roomRef.current = room;
 
+        const tracker = new RoomSoundTracker();
+        trackerRef.current = tracker;
+
         room
-          .on(RoomEvent.ParticipantConnected, bump)
-          .on(RoomEvent.ParticipantDisconnected, bump)
+          .on(RoomEvent.ParticipantConnected, (participant) => {
+            bump();
+            const trigger = tracker.connected(participant.identity);
+            if (trigger) playRoomSound(trigger);
+          })
+          .on(RoomEvent.ParticipantDisconnected, (participant) => {
+            bump();
+            const trigger = tracker.disconnected(participant.identity);
+            if (trigger) playRoomSound('out');
+          })
           .on(RoomEvent.TrackSubscribed, bump)
           .on(RoomEvent.TrackUnsubscribed, bump)
           .on(RoomEvent.TrackMuted, bump)
@@ -275,6 +303,8 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
           .on(RoomEvent.Disconnected, () => {
             if (roomRef.current === room) {
               roomRef.current = null;
+              trackerRef.current?.reset();
+              joinedRef.current = false;
               setLivekitRoom(null);
               setParticipants([]);
               setStatus('idle');
@@ -293,10 +323,15 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         setCamera(false);
         setScreen(false);
         setStatus('connected');
+        tracker.start(room.localParticipant.identity, [...room.remoteParticipants.keys()]);
+        joinedRef.current = true;
+        playRoomSound('in');
         bump();
       } catch (caught) {
         roomRef.current?.disconnect();
         roomRef.current = null;
+        trackerRef.current?.reset();
+        joinedRef.current = false;
         setLivekitRoom(null);
         setActiveRoom(null);
         activeRef.current = null;
@@ -327,7 +362,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         setBusy(false);
       }
     },
-    [bump, leave],
+    [bump, leave, playRoomSound],
   );
 
   const toggleMicrophone = useCallback(async () => {
@@ -472,6 +507,8 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       switchCamera,
       toggleScreen,
       clearError,
+      soundEnabled: roomSounds.enabled,
+      toggleSound: roomSounds.toggle,
     }),
     [
       activeRoom,
@@ -493,6 +530,8 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       switchCamera,
       toggleScreen,
       clearError,
+      roomSounds.enabled,
+      roomSounds.toggle,
     ],
   );
 
