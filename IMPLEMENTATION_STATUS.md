@@ -287,3 +287,33 @@ cannot leave their own Hub; the server keeps the same ownership guard.
 | API smoke (`localhost:3000`) | **PASSED** | Unauthenticated leave → 401; owner leave → 409 with ownership message; non-member leave → 409; public join → SSR Hub home shows Leave Hub → leave returns `left:true` → Hub absent from `/api/v1/hubs` → revisit shows unavailable → repeat leave 409; rejoin after leave succeeded, then left again to restore dev data. |
 | SSR smoke (`localhost:3000`) | **PASSED** | Non-owner member Hub home contains “Leave Hub” and leaving explanation; owner Hub home omits “Leave Hub” and states the owner cannot leave. |
 | Browser interaction test | **NOT RUN** | Client-side confirmation/loading/redirect flow was verified through API and SSR HTML only; no browser automation was executed in this pass. |
+
+## Invitation link 404 fix (2026-12-29)
+
+### Root cause
+
+`apiFetch` already prefixes every path with `/api/v1`, but the invitation panel (and
+several other client forms) passed paths that already included `/api/v1`. The resulting
+requests went to `/api/v1/api/v1/...`, which returned 404 and surfaced as
+“Request failed with status 404.”
+
+### Implementation
+
+Removed the duplicate `/api/v1` prefix from all client `apiFetch` call sites:
+
+- Invitations: create and revoke links (`invites/invites-panel.tsx`) and invite
+  acceptance (`invite/[code]/accept-button.tsx`).
+- Hub settings: category creation, room creation/deletion (`admin/rooms/rooms-manager.tsx`)
+  and role create/update/delete (`admin/roles/roles-editor.tsx`).
+- Account settings: profile update (`settings/profile/profile-form.tsx`) and password
+  change (`settings/password/password-form.tsx`).
+
+### Verification (invitation fix pass)
+
+| Command / check | Result | Details |
+| --- | --- | --- |
+| `pnpm typecheck` | **PASSED** | 0 errors across all 6 workspace packages. |
+| `pnpm lint` | **PASSED** | ESLint 0 errors/warnings. |
+| `pnpm test` | **PASSED** | 6 test files, 35 tests passed, 0 failed. |
+| Invite API/SSR smoke (`localhost:3000`) | **PASSED** | As owner: create invite → 200 with code and invite id; list includes it; public preview valid; `/invite/:code` SSR shows Study Circle and Accept Invite; another user accepted → membership confirmed; leaver restored state; owner revoked → 200; preview then reports revoked; `/h/:id/invites` SSR renders. |
+| Browser interaction test | **NOT RUN** | Client-side dialog/copy/accept flow verified through the underlying API endpoints and SSR only. |

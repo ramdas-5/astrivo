@@ -33,7 +33,7 @@ export function InvitesPanel({
     setCreating(true);
     try {
       const res = await apiFetch<{ invite: InviteDto; code: string }>(
-        `/api/v1/hubs/${hubId}/invites`,
+        `/hubs/${hubId}/invites`,
         {
           method: 'POST',
           body: JSON.stringify({
@@ -56,7 +56,7 @@ export function InvitesPanel({
   const handleRevoke = async (inviteId: string) => {
     setRevokingId(inviteId);
     try {
-      await apiFetch(`/api/v1/hubs/${hubId}/invites/${inviteId}`, { method: 'DELETE' });
+      await apiFetch(`/hubs/${hubId}/invites/${inviteId}`, { method: 'DELETE' });
       setInvites((prev) =>
         prev.map((i) => (i.id === inviteId ? { ...i, revokedAt: new Date().toISOString() } : i)),
       );

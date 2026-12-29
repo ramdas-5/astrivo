@@ -33,7 +33,7 @@ export function PasswordForm() {
 
     setLoading(true);
     try {
-      await apiFetch('/api/v1/me/password', {
+      await apiFetch('/me/password', {
         method: 'POST',
         body: JSON.stringify({ currentPassword, newPassword }),
       });

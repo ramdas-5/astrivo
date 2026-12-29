@@ -15,7 +15,7 @@ export function AcceptInviteButton({ code, hubId }: { code: string; hubId: strin
     setLoading(true);
     try {
       const res = await apiFetch<{ hubId: string; alreadyMember: boolean }>(
-        `/api/v1/invites/${code}/accept`,
+        `/invites/${code}/accept`,
         { method: 'POST' },
       );
       if (res.alreadyMember) {

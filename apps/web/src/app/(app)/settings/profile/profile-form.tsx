@@ -30,7 +30,7 @@ export function ProfileForm({ me }: { me: MeDto }) {
         .map((l: string) => l.trim())
         .filter(Boolean);
 
-      await apiFetch('/api/v1/me', {
+      await apiFetch('/me', {
         method: 'PATCH',
         body: JSON.stringify({
           displayName,

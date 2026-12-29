@@ -67,7 +67,7 @@ export function RolesEditor({
     setSaving(true);
     try {
       if (editingRole) {
-        await apiFetch(`/api/v1/hubs/${hubId}/roles/${editingRole.id}`, {
+        await apiFetch(`/hubs/${hubId}/roles/${editingRole.id}`, {
           method: 'PATCH',
           body: JSON.stringify({
             name: name.trim(),
@@ -77,7 +77,7 @@ export function RolesEditor({
         });
         toast.success(`Role "${name}" updated.`);
       } else {
-        await apiFetch(`/api/v1/hubs/${hubId}/roles`, {
+        await apiFetch(`/hubs/${hubId}/roles`, {
           method: 'POST',
           body: JSON.stringify({
             name: name.trim(),
@@ -100,7 +100,7 @@ export function RolesEditor({
     if (!deleteRoleId) return;
     setDeleting(true);
     try {
-      await apiFetch(`/api/v1/hubs/${hubId}/roles/${deleteRoleId}`, { method: 'DELETE' });
+      await apiFetch(`/hubs/${hubId}/roles/${deleteRoleId}`, { method: 'DELETE' });
       toast.success('Role deleted.');
       setDeleteRoleId(null);
       window.location.reload();

@@ -46,7 +46,7 @@ export function RoomsManager({
 
     setCreatingCat(true);
     try {
-      const res = await apiFetch<CategoryDto>(`/api/v1/hubs/${hubId}/categories`, {
+      const res = await apiFetch<CategoryDto>(`/hubs/${hubId}/categories`, {
         method: 'POST',
         body: JSON.stringify({ name: catName.trim() }),
       });
@@ -69,7 +69,7 @@ export function RoomsManager({
 
     setCreatingRoom(true);
     try {
-      await apiFetch(`/api/v1/hubs/${hubId}/rooms`, {
+      await apiFetch(`/hubs/${hubId}/rooms`, {
         method: 'POST',
         body: JSON.stringify({
           name: roomName.trim().toLowerCase().replace(/\s+/g, '-'),
@@ -98,7 +98,7 @@ export function RoomsManager({
 
     setDeletingRoom(true);
     try {
-      await apiFetch(`/api/v1/rooms/${deleteRoomId}`, { method: 'DELETE' });
+      await apiFetch(`/rooms/${deleteRoomId}`, { method: 'DELETE' });
       toast.success('Room deleted.');
       setDeleteRoomId(null);
       window.location.reload();
