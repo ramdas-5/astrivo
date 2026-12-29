@@ -44,7 +44,7 @@ export default async function PublicProfilePage({
   const links = safeExternalLinks(profile.links);
 
   return (
-    <div className="scroll-contained flex-1">
+    <div className="scroll-contained min-h-0 flex-1">
       <header className="border-b border-line/30 bg-surface px-4 py-6 sm:px-6">
         <div className="mx-auto w-full max-w-3xl">
           <Link href="/search?scope=users" className={buttonClass('quiet', 'sm')}>

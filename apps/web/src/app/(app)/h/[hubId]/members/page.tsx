@@ -22,7 +22,7 @@ export default async function MembersPage({ params }: { params: Promise<{ hubId:
   ]);
 
   return (
-    <div className="scroll-contained flex-1">
+    <div className="scroll-contained min-h-0 flex-1">
       <header className="border-b border-line/30 bg-surface px-4 py-5 sm:px-6">
         <h1 className="flex items-center gap-2 text-page font-semibold">
           <UsersRound className="size-5 text-accent" aria-hidden="true" /> Members

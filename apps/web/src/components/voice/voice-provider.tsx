@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
 import type { Participant, Room } from 'livekit-client';
@@ -61,6 +62,7 @@ interface VoiceApi {
   camera: boolean;
   screen: boolean;
   busy: boolean;
+  screenSupported: boolean;
   livekitRoom: Room | null;
   version: number;
   join: (room: ActiveVoiceRoom, capabilities: VoiceJoinCapabilities) => Promise<void>;
@@ -116,6 +118,16 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const [camera, setCamera] = useState(false);
   const [screen, setScreen] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Screen capture is a desktop-only browser API. Phones and tablets do not
+  // expose getDisplayMedia, so the control is labelled unavailable instead of
+  // failing after a click. SSR renders false; the client reads the real value.
+  const screenSupported = useSyncExternalStore(
+    () => () => undefined,
+    () =>
+      typeof navigator !== 'undefined' &&
+      typeof navigator.mediaDevices?.getDisplayMedia === 'function',
+    () => false,
+  );
   const [livekitRoom, setLivekitRoom] = useState<Room | null>(null);
   const [version, setVersion] = useState(0);
   const roomRef = useRef<Room | null>(null);
@@ -333,6 +345,10 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const toggleScreen = useCallback(async () => {
     const room = roomRef.current;
     if (!room) return;
+    if (!screenSupported) {
+      toast.error('Screen sharing is not available on this device. Use a computer to share a screen.');
+      return;
+    }
     setBusy(true);
     try {
       await room.localParticipant.setScreenShareEnabled(!screen);
@@ -343,7 +359,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     } finally {
       setBusy(false);
     }
-  }, [bump, screen, toast]);
+  }, [bump, screen, screenSupported, toast]);
 
   const clearError = useCallback(() => setError(null), []);
 
@@ -365,6 +381,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       camera,
       screen,
       busy,
+      screenSupported,
       livekitRoom,
       version,
       join,
@@ -384,6 +401,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       camera,
       screen,
       busy,
+      screenSupported,
       livekitRoom,
       version,
       join,

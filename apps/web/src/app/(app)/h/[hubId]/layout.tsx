@@ -20,7 +20,7 @@ export default async function HubLayout({
 
   if (!result.ok) {
     return (
-      <div className="flex flex-1 items-center justify-center p-6">
+      <div className="scroll-contained flex min-h-0 flex-1 items-center justify-center p-6">
         <div className="w-full max-w-md rounded-md border border-line/35 bg-surface p-6 shadow-raised">
           <EmptyState
             icon={<LockKeyhole className="size-5" aria-hidden="true" />}

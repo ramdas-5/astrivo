@@ -13,7 +13,7 @@ export default async function HubsPage() {
   const { hubs } = await loadAppShell('/hubs');
 
   return (
-    <div className="scroll-contained flex-1">
+    <div className="scroll-contained min-h-0 flex-1">
       <header className="border-b border-line/30 bg-surface px-4 py-6 sm:px-6">
         <div className="mx-auto flex w-full max-w-4xl flex-wrap items-end justify-between gap-3">
           <div>

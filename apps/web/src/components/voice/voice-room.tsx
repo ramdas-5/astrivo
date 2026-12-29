@@ -14,8 +14,13 @@ import {
 } from 'lucide-react';
 import type { RoomDto, VoiceParticipantDto } from '@astrivo/contracts';
 import { useVoice } from '@/components/voice/voice-provider';
-import { ParticipantTile, ScreenShareTile } from '@/components/voice/voice-tile';
+import {
+  ParticipantTile,
+  ScreenShareCard,
+  ScreenShareViewer,
+} from '@/components/voice/voice-tile';
 import { apiFetch } from '@/lib/api-client';
+import { cn } from '@/lib/utils';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -48,7 +53,14 @@ export function VoiceRoomView({
   const connectingHere = voice.activeRoom?.roomId === room.id && voice.status === 'connecting';
   const elsewhere = voice.activeRoom && voice.activeRoom.roomId !== room.id;
   const roster = connectedHere ? voice.participants : [];
-  const shareParticipant = roster.find((participant) => participant.screen);
+  const screenSharers = roster.filter((participant) => participant.screen);
+  const [viewingIdentity, setViewingIdentity] = useState<string | null>(null);
+  const viewingShare = viewingIdentity
+    ? (screenSharers.find((participant) => participant.identity === viewingIdentity) ?? null)
+    : null;
+
+  // Close the viewer when the share ends (state adjustment during render).
+  if (viewingIdentity && !viewingShare) setViewingIdentity(null);
 
   // While previewing, keep the participant list fresh without connecting to
   // the media room or asking for device permissions.
@@ -104,7 +116,7 @@ export function VoiceRoomView({
         </div>
       </header>
 
-      <div className="scroll-contained flex-1 px-4 py-6">
+      <div className="scroll-contained min-h-0 flex-1 px-4 py-6">
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
           {room.topic ? (
             <p className="text-meta text-ink-secondary">{room.topic}</p>
@@ -140,17 +152,34 @@ export function VoiceRoomView({
 
           {connectedHere ? (
             <>
-              <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Call participants">
-                {shareParticipant ? (
-                  <ScreenShareTile
-                    identity={shareParticipant.identity}
-                    name={shareParticipant.name}
+              <ul
+                className={cn(
+                  'grid grid-cols-1 gap-3',
+                  roster.length > 1 && 'sm:grid-cols-2',
+                  roster.length > 2 && 'lg:grid-cols-3',
+                )}
+                aria-label="Call participants"
+              >
+                {screenSharers.map((participant) => (
+                  <ScreenShareCard
+                    key={`screen-${participant.identity}`}
+                    participant={participant}
+                    onOpen={() => setViewingIdentity(participant.identity)}
                   />
-                ) : null}
+                ))}
                 {roster.map((participant) => (
                   <ParticipantTile key={participant.identity} participant={participant} />
                 ))}
               </ul>
+
+              {viewingShare ? (
+                <ScreenShareViewer
+                  identity={viewingShare.identity}
+                  name={viewingShare.name}
+                  isLocal={viewingShare.isLocal}
+                  onClose={() => setViewingIdentity(null)}
+                />
+              ) : null}
 
               {roster.length <= 1 ? (
                 <p className="rounded-sm border border-dashed border-line/40 px-4 py-3 text-center text-meta text-muted">
@@ -183,9 +212,15 @@ export function VoiceRoomView({
                 <Button
                   variant={voice.screen ? 'secondary' : 'quiet'}
                   onClick={() => void voice.toggleScreen()}
-                  disabled={!voice.grants?.screen || voice.busy}
+                  disabled={!voice.grants?.screen || voice.busy || !voice.screenSupported}
                   aria-label={voice.screen ? 'Stop screen share' : 'Share screen'}
-                  title={voice.grants?.screen ? undefined : 'Your role cannot share a screen here.'}
+                  title={
+                    !voice.grants?.screen
+                      ? 'Your role cannot share a screen here.'
+                      : !voice.screenSupported
+                        ? 'Screen sharing is not available on this device. Use a computer.'
+                        : undefined
+                  }
                 >
                   <MonitorUp className="size-4" />
                   <span className="hidden sm:inline">Screen</span>
@@ -200,6 +235,13 @@ export function VoiceRoomView({
                   <span className="hidden sm:inline">Leave</span>
                 </Button>
               </div>
+
+              {!voice.screenSupported ? (
+                <p className="text-center text-caption text-muted">
+                  Screen sharing is not available on this device. Phones and tablets cannot capture
+                  a screen from a web browser — use a computer to share.
+                </p>
+              ) : null}
 
               <p className="text-center text-caption text-muted">
                 Token grants: microphone {voice.grants?.microphone ? 'allowed' : 'not allowed'} ·
@@ -315,6 +357,7 @@ export function VoiceRoomView({
                 controls on.
               </li>
               <li>Leaving ends your participation. Closing the tab may keep your seat until the gateway revalidates.</li>
+              <li>Screen sharing needs a desktop browser. Phones and tablets cannot capture a screen from a web browser.</li>
               <li>Hub moderators can remove you from voice when they kick or ban you.</li>
               <li>No participant, speaking indicator or video frame is simulated.</li>
             </ul>

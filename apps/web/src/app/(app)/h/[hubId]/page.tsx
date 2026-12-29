@@ -18,7 +18,7 @@ export default async function HubHomePage({ params }: { params: Promise<{ hubId:
   const voiceRooms = categories.flatMap((category) => category.rooms).filter((room) => room.kind === 'voice');
 
   return (
-    <div className="scroll-contained flex-1">
+    <div className="scroll-contained min-h-0 flex-1">
       <header className="border-b border-line/30 bg-surface px-4 py-6 sm:px-6">
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
           <div className="flex flex-wrap items-start justify-between gap-3">

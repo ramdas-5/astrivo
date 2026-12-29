@@ -68,9 +68,15 @@ export function VoiceDock() {
           variant={voice.screen ? 'secondary' : 'quiet'}
           size="icon"
           onClick={() => void voice.toggleScreen()}
-          disabled={!voice.grants?.screen || voice.status !== 'connected'}
+          disabled={!voice.grants?.screen || voice.status !== 'connected' || !voice.screenSupported}
           aria-label={voice.screen ? 'Stop screen share' : 'Share your screen'}
-          title={voice.grants?.screen ? undefined : 'Your role cannot share a screen here.'}
+          title={
+            !voice.grants?.screen
+              ? 'Your role cannot share a screen here.'
+              : !voice.screenSupported
+                ? 'Screen sharing is not available on this device. Use a computer.'
+                : undefined
+          }
         >
           <MonitorUp className="size-4" />
         </Button>

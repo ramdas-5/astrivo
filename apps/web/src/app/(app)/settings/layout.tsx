@@ -8,7 +8,7 @@ export default async function SettingsLayout({ children }: { children: ReactNode
   await requireSession('/settings/profile');
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col p-4 md:p-8">
+    <div className="scroll-contained mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col p-4 md:p-8">
       <div className="mb-6 flex flex-col gap-1 border-b border-line/30 pb-4">
         <h1 className="text-page font-semibold tracking-tight text-ink">Settings</h1>
         <p className="text-meta text-muted">

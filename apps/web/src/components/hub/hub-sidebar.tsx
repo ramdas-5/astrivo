@@ -215,7 +215,7 @@ export function HubSidebar({ hub, categories, memberCount, permissions }: HubSid
         </Button>
       </div>
 
-      <aside className="hidden w-[264px] shrink-0 flex-col border-r border-line/30 bg-sidebar md:flex">
+      <aside className="hidden min-h-0 w-[264px] shrink-0 flex-col overflow-hidden border-r border-line/30 bg-sidebar md:flex">
         {content}
       </aside>
 

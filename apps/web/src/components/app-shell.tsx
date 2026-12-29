@@ -26,7 +26,7 @@ export function AppShell({ me, hubs, children }: ShellProps) {
   const activeHubId = pathname.match(/^\/h\/([^/]+)/)?.[1] ?? null;
 
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas md:flex-row">
+    <div className="flex h-dvh flex-col overflow-hidden bg-canvas md:flex-row">
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
@@ -129,7 +129,7 @@ export function AppShell({ me, hubs, children }: ShellProps) {
               </Button>
             </div>
 
-            <nav aria-label="Your Hubs" className="scroll-contained mt-4 flex-1">
+            <nav aria-label="Your Hubs" className="scroll-contained mt-4 min-h-0 flex-1">
               <p className="px-2 text-caption uppercase tracking-wide text-muted">Hubs</p>
               <ul className="mt-2 flex flex-col gap-1">
                 {hubs.map((hub) => (
