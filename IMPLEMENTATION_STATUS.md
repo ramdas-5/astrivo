@@ -152,3 +152,26 @@ palette and removed decorative gradients and image-like preview artwork.
 | `pnpm test` | **PASSED** | 5 test files, 32 tests passed, 0 failed. |
 | Dev server HTTP smoke (`localhost:3000`) | **PASSED** | `/` and `/sign-in` returned 200 with `data-theme="light"` and zero `radial-gradient` occurrences; signed-in requests to `/home`, `/hubs`, `/settings/profile`, Hub home, text room, voice room and members returned 200 with expected content; owner admin returned 200 and non-admin admin returned 307 to the Hub home (authorization preserved). |
 | `pnpm build` | **BLOCKED (unchanged)** | Still exits 1 on Next.js 16.4.3's security advisory guard; no UI compile errors seen. |
+
+## Free deployment guide (2026-12-29)
+
+Added root `FREE_DEPLOYMENT_GUIDE.md` with a complete step-by-step $0 deployment path:
+Render Free Docker web service (Next.js + Socket.IO + Caddy on one hostname), Neon
+Free PostgreSQL, and optional LiveKit Cloud Build for voice/video/screen share.
+
+Documented prerequisites, free-tier limits (idle spin-down, 512 MB RAM, 750 instance
+hours, Neon 100 CU-hours/1 GB, Render Postgres 30-day expiry avoided via Neon), the
+required Next.js security upgrade, Neon connection-string guidance, local migration
+commands for bash/PowerShell/cmd, secret generation, exact Render fields and environment
+variables, health/socket/browser verification, updates/migrations/custom domains,
+troubleshooting, Docker Hub fallback, and security checklist.
+
+### Verification (guide research pass)
+
+| Check | Result | Details |
+| --- | --- | --- |
+| Patched Next.js build in throwaway worktree | **PASSED** | Temporary detached worktree upgraded `next` and `eslint-config-next` to `16.5.3`; `pnpm --filter @astrivo/web build` succeeded (main repo remains on 16.4.3 and still needs the guide's Step 0 upgrade). |
+| Patched typecheck/lint/tests in throwaway worktree | **PASSED** | `pnpm typecheck` 0 errors, `pnpm lint` 0 errors, `pnpm test` 5 files / 32 tests. |
+| Docker image build (patched worktree) | **PASSED** | `docker build --build-arg NEXT_PUBLIC_REALTIME_URL= -t astrivo:deploy-test .` succeeded; Caddy + Next.js + gateway started. |
+| 512 MB container boot smoke | **PASSED** | With `--memory=512m`, `/api/v1/health/live` and `/health/live` returned 200, Socket.IO polling handshake returned `0{"sid":...}`, idle memory ~234 MiB. Database-backed ready checks were intentionally not exercised (no production DB). |
+| Windows local Docker line-ending check | **FIXED IN GUIDE** | CRLF `deploy/start.sh` from a Windows worktree checkout caused exit 127 (`astrivo-start: not found`); documented `sed -i 's/\r$//' deploy/start.sh` for Windows local Docker fallback. Render's Linux checkout uses LF. |
