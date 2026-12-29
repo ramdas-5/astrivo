@@ -374,15 +374,19 @@ or screen permissions up front.
 ### Implementation
 
 - **`room-sound-tracker.ts`**: pure classifier for LiveKit participant events. It seeds itself with the participants present when the local client joins, so existing room members do not produce spurious "in" sounds, then returns `in` for a genuinely new remote participant and `out` for a remote participant that was present and left. It deliberately ignores the local participant's own disconnect because the provider plays the exit sound once before disconnecting.
-- **`use-room-sounds.ts`**: client hook that plays `/audio/room_in.wav` and `/audio/room_out.wav` from reusable `HTMLAudioElement`s (no overlapping element creation), at 0.7 volume. Pause/play persists per browser in `localStorage` (`astrivo:room-sounds`, default on). Toggling off stops any cue in flight. Playback is best-effort: an autoplay-policy rejection stays silent instead of breaking the voice call.
+- **`room-sound-player.ts`**: always-on player for `/audio/room_in.wav` and `/audio/room_out.wav`, using reusable `HTMLAudioElement`s (no overlapping element creation) at 0.7 volume. There is no pause, mute or preference storage: the cues are built in and mandatory. Playback is best-effort: an autoplay-policy rejection stays silent instead of breaking the voice call.
 - **`voice-provider.tsx`**:
   - Joining a room plays `room_in` after the LiveKit connection is established (the joiner hears it) and seeds the tracker with the existing remote participants.
   - `ParticipantConnected` for a new remote identity plays `room_in` for everyone already in the room (and the joiner already heard the explicit cue).
   - `ParticipantDisconnected` for a remote identity plays `room_out` for everyone remaining.
   - Leaving (including switching rooms) plays `room_out` before disconnecting, so the person who quit hears it too.
   - Network drops reset the tracker without playing a "you left" cue; the remaining participants still hear the exit through their own `ParticipantDisconnected` events.
-- **`voice-room.tsx` / `voice-dock.tsx`**: Pause/Play sound control in the room control bar (with text on desktop) and in the floating voice dock. The room help list documents that sounds play in every browser in the room and can be paused per tab.
+- **`voice-room.tsx` / `voice-dock.tsx`**: no sound controls. The room help list states that room sounds are built in, play in every browser in the room on join/leave, and cannot be paused.
 - **Assets**: the supplied `room_in.wav` / `room_out.wav` were moved from `src/components/music assest/` to `public/audio/`. Turbopack cannot import `.wav` files from `src` (build error: "Unknown module type"), and Next serves `public` statically; the files are byte-identical and verified at `/audio/room_in.wav` and `/audio/room_out.wav` (`200`, `audio/wav`). Move them back only if a Turbopack loader is configured.
+
+### Revision (2026-12-29, mandatory sounds)
+
+After feedback, the Pause/Play control and its `localStorage` preference were removed. The join/leave cues are now always enabled and built in; the player module has no mute path. The tracker logic and verification commands are unchanged.
 
 ### Verification (room sounds pass)
 
@@ -390,7 +394,7 @@ or screen permissions up front.
 | --- | --- | --- |
 | `pnpm typecheck` | **PASSED** | 0 errors across all 6 workspace packages. |
 | `pnpm lint` | **PASSED** | ESLint 0 errors/warnings. |
-| `pnpm test` | **PASSED** | 7 test files, 42 tests passed, 0 failed (7 new tracker cases: seeded participants silent, new join `in`, remote leave `out`, local leave ignored, no repeats, pre-settlement silence, reset/fresh session). |
+| `pnpm test` | **PASSED** | 7 test files, 42 tests passed, 0 failed (7 tracker cases: seeded participants silent, new join `in`, remote leave `out`, local leave ignored, no repeats, pre-settlement silence, reset/fresh session). |
 | `pnpm build` | **PASSED** | Next 16.4.3 Turbopack compiled successfully and listed all routes; exit 0. |
 | Static audio serving (`next start`, `localhost:3000`) | **PASSED** | `GET /audio/room_in.wav` and `/audio/room_out.wav` return 200 with `Content-Type: audio/wav`, correct lengths (264664 / 207272 bytes) and byte-identical bodies. |
 | Real LiveKit two-client sound test | **NOT RUN** | `LIVEKIT_URL`/`LIVEKIT_API_KEY`/`LIVEKIT_API_SECRET` are empty in this environment, so no LiveKit room could be joined. The event-to-sound classification is unit-tested; the provider wiring (join cue, remote join/leave cues, local exit cue) is verified by review and build, not by a live two-browser audio test. |

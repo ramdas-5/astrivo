@@ -9,9 +9,7 @@ import {
   Mic,
   MicOff,
   MonitorUp,
-  Pause,
   PhoneOff,
-  Play,
   SwitchCamera,
 } from 'lucide-react';
 import { useVoice } from '@/components/voice/voice-provider';
@@ -121,15 +119,6 @@ export function VoiceDock() {
           title="Leave call"
         >
           <PhoneOff className="size-4" />
-        </Button>
-        <Button
-          variant={voice.soundEnabled ? 'quiet' : 'secondary'}
-          size="icon"
-          onClick={voice.toggleSound}
-          aria-label={voice.soundEnabled ? 'Pause room sounds' : 'Play room sounds'}
-          title={voice.soundEnabled ? 'Pause room sounds' : 'Play room sounds'}
-        >
-          {voice.soundEnabled ? <Pause className="size-4" /> : <Play className="size-4" />}
         </Button>
       </div>
     </div>

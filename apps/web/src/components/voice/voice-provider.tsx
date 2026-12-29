@@ -16,8 +16,8 @@ import type { MediaGrantDto } from '@astrivo/contracts';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { useToast } from '@/components/ui/toast';
 import { VoiceDock } from '@/components/voice/voice-dock';
-import { RoomSoundTracker, type RoomSoundTrigger } from './room-sound-tracker';
-import { useRoomSounds } from './use-room-sounds';
+import { RoomSoundTracker } from './room-sound-tracker';
+import { playRoomSound } from './room-sound-player';
 
 export interface ActiveVoiceRoom {
   roomId: string;
@@ -82,8 +82,6 @@ interface VoiceApi {
   switchCamera: () => Promise<void>;
   toggleScreen: () => Promise<void>;
   clearError: () => void;
-  soundEnabled: boolean;
-  toggleSound: () => void;
 }
 
 const VoiceContext = createContext<VoiceApi | null>(null);
@@ -121,12 +119,6 @@ function describeParticipant(
 
 export function VoiceProvider({ children }: { children: ReactNode }) {
   const toast = useToast();
-  const roomSounds = useRoomSounds();
-  const playSound = roomSounds.play;
-  const playRoomSound = useCallback(
-    (trigger: RoomSoundTrigger) => playSound(trigger),
-    [playSound],
-  );
   const trackerRef = useRef<RoomSoundTracker | null>(null);
   const joinedRef = useRef(false);
   const [activeRoom, setActiveRoom] = useState<ActiveVoiceRoom | null>(null);
@@ -233,7 +225,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       setLivekitRoom(null);
       setBusy(false);
     }
-  }, [playRoomSound]);
+  }, []);
 
   const join = useCallback(
     async (target: ActiveVoiceRoom, capabilities: VoiceJoinCapabilities) => {
@@ -362,7 +354,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         setBusy(false);
       }
     },
-    [bump, leave, playRoomSound],
+    [bump, leave],
   );
 
   const toggleMicrophone = useCallback(async () => {
@@ -507,8 +499,6 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       switchCamera,
       toggleScreen,
       clearError,
-      soundEnabled: roomSounds.enabled,
-      toggleSound: roomSounds.toggle,
     }),
     [
       activeRoom,
@@ -530,8 +520,6 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       switchCamera,
       toggleScreen,
       clearError,
-      roomSounds.enabled,
-      roomSounds.toggle,
     ],
   );
 
