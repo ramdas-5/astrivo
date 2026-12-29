@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Maximize, Mic, MicOff, Minimize, MonitorUp, X } from 'lucide-react';
+import { Maximize, Mic, MicOff, Minimize, MonitorUp, X, ZoomIn, ZoomOut } from 'lucide-react';
 import type { Room, Track } from 'livekit-client';
 import { useVoice, type VoiceParticipantInfo } from '@/components/voice/voice-provider';
 import { Avatar } from '@/components/ui/avatar';
@@ -26,6 +26,12 @@ export function ParticipantTile({ participant }: { participant: VoiceParticipant
   const cameraTrack = participant.camera
     ? findTrack(voice.livekitRoom, participant.identity, 'camera')
     : null;
+  // Mirror only the front camera; a switched rear camera must look normal to you.
+  const facing = cameraTrack
+    ? (cameraTrack.mediaStreamTrack.getSettings() as MediaTrackSettings & { facingMode?: string })
+        .facingMode
+    : undefined;
+  const mirrored = participant.isLocal && facing !== 'environment';
 
   return (
     <li
@@ -39,7 +45,7 @@ export function ParticipantTile({ participant }: { participant: VoiceParticipant
         <TrackVideo
           track={cameraTrack}
           muted={participant.isLocal}
-          mirrored={participant.isLocal}
+          mirrored={mirrored}
           fit="cover"
         />
       ) : (
@@ -102,23 +108,25 @@ export function ScreenShareCard({
 
 /**
  * Fullscreen-capable viewer for a participant's screen share. Uses the live
- * LiveKit track and closes when the share ends.
+ * LiveKit track and closes when the share ends. "Actual size" renders the
+ * stream at its native resolution inside a scroll container so viewers can pan
+ * around sharp text instead of reading a shrunken fit-to-window image.
  */
 export function ScreenShareViewer({
-  identity,
-  name,
-  isLocal,
+  participant,
   onClose,
 }: {
-  identity: string;
-  name: string;
-  isLocal: boolean;
+  participant: VoiceParticipantInfo;
   onClose: () => void;
 }) {
   const voice = useVoice();
-  const track = findTrack(voice.livekitRoom, identity, 'screen_share');
+  const name = participant.name;
+  const isLocal = participant.isLocal;
+  const track = findTrack(voice.livekitRoom, participant.identity, 'screen_share');
   const rootRef = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const [actualSize, setActualSize] = useState(false);
+  const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(null);
 
   useEffect(() => {
     const onChange = () => setFullscreen(document.fullscreenElement === rootRef.current);
@@ -154,8 +162,6 @@ export function ScreenShareViewer({
     }
   }
 
-  if (!track) return null;
-
   return (
     <div
       ref={rootRef}
@@ -173,6 +179,25 @@ export function ScreenShareViewer({
           </span>
         </p>
         <div className="flex flex-wrap items-center gap-2">
+          {track ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setActualSize((value) => !value)}
+              aria-label={
+                actualSize
+                  ? 'Fit screen share to the window'
+                  : 'View screen share at actual size'
+              }
+            >
+              {actualSize ? (
+                <ZoomOut className="size-4" aria-hidden="true" />
+              ) : (
+                <ZoomIn className="size-4" aria-hidden="true" />
+              )}
+              {actualSize ? 'Fit screen' : 'Actual size'}
+            </Button>
+          ) : null}
           <Button
             variant="secondary"
             size="sm"
@@ -191,8 +216,31 @@ export function ScreenShareViewer({
           </Button>
         </div>
       </div>
-      <div className="relative min-h-0 flex-1 overflow-hidden rounded-md border border-line/30 bg-media">
-        <TrackVideo track={track} muted fit="contain" />
+      <div
+        className={cn(
+          'relative min-h-0 flex-1 rounded-md border border-line/30 bg-media',
+          actualSize ? 'overflow-auto overscroll-contain' : 'overflow-hidden',
+        )}
+      >
+        {track ? (
+          actualSize ? (
+            <div
+              className="relative m-auto"
+              style={{
+                width: videoSize?.width ?? 1280,
+                height: videoSize?.height ?? 720,
+              }}
+            >
+              <TrackVideo track={track} muted fit="contain" onSize={setVideoSize} />
+            </div>
+          ) : (
+            <TrackVideo track={track} muted fit="contain" onSize={setVideoSize} />
+          )
+        ) : (
+          <p className="absolute inset-0 grid place-items-center p-6 text-center text-meta text-canvas">
+            Connecting to the screen share…
+          </p>
+        )}
       </div>
     </div>
   );
@@ -203,11 +251,13 @@ function TrackVideo({
   muted = false,
   mirrored = false,
   fit = 'cover',
+  onSize,
 }: {
   track: Track;
   muted?: boolean;
   mirrored?: boolean;
   fit?: 'cover' | 'contain';
+  onSize?: (size: { width: number; height: number }) => void;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
 
@@ -219,6 +269,23 @@ function TrackVideo({
       track.detach(element);
     };
   }, [track]);
+
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || !onSize) return;
+    const report = () => {
+      if (element.videoWidth > 0 && element.videoHeight > 0) {
+        onSize({ width: element.videoWidth, height: element.videoHeight });
+      }
+    };
+    element.addEventListener('loadedmetadata', report);
+    element.addEventListener('resize', report);
+    report();
+    return () => {
+      element.removeEventListener('loadedmetadata', report);
+      element.removeEventListener('resize', report);
+    };
+  }, [onSize]);
 
   return (
     <video

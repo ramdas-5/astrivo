@@ -52,6 +52,14 @@ export interface VoiceJoinCapabilities {
   screen: boolean;
 }
 
+/**
+ * Capture at up to 1080p/30 for camera and screen share. Landscape phones and
+ * webcams usually expose this as an ideal constraint; smaller sensors pick the
+ * closest supported mode instead of failing.
+ */
+const CAPTURE_RESOLUTION = { width: 1920, height: 1080, frameRate: 30 } as const;
+
+
 interface VoiceApi {
   activeRoom: ActiveVoiceRoom | null;
   status: VoiceStatus;
@@ -69,6 +77,7 @@ interface VoiceApi {
   leave: () => Promise<void>;
   toggleMicrophone: () => Promise<void>;
   toggleCamera: () => Promise<void>;
+  switchCamera: () => Promise<void>;
   toggleScreen: () => Promise<void>;
   clearError: () => void;
 }
@@ -233,11 +242,20 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         });
         participationRequested = true;
 
-        const { Room, RoomEvent } = await import('livekit-client');
+        const { Room, RoomEvent, ScreenSharePresets } = await import('livekit-client');
         const room: Room = new Room({
-          adaptiveStream: true,
-          dynacast: true,
-          videoCaptureDefaults: { resolution: { width: 1280, height: 720 } },
+          // adaptiveStream lowers the subscribed resolution to fit the tile, which
+          // reduced remote cameras to 640x360 and screen shares to 960x540. Publish
+          // one full-resolution layer instead of simulcast layers so every viewer
+          // receives the captured sharpness instead of a smaller layer.
+          adaptiveStream: false,
+          dynacast: false,
+          videoCaptureDefaults: { resolution: { ...CAPTURE_RESOLUTION } },
+          publishDefaults: {
+            simulcast: false,
+            videoEncoding: { maxBitrate: 4_000_000, maxFramerate: 30, priority: 'medium' },
+            screenShareEncoding: ScreenSharePresets.h1080fps30.encoding,
+          },
         });
         roomRef.current = room;
 
@@ -342,6 +360,66 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     }
   }, [bump, camera, toast]);
 
+  const switchCamera = useCallback(async () => {
+    const room = roomRef.current;
+    if (!room) return;
+    const publication = [...room.localParticipant.videoTrackPublications.values()].find(
+      (entry) => String(entry.source) === 'camera',
+    );
+    const track = publication?.videoTrack;
+    if (!track) return;
+    setBusy(true);
+    try {
+      const current = track.mediaStreamTrack.getSettings() as MediaTrackSettings & {
+        facingMode?: string;
+      };
+      const currentId = current.deviceId;
+      const currentFacing = current.facingMode;
+      const wantBack = currentFacing !== 'environment';
+      let switched = false;
+
+      if (typeof navigator !== 'undefined' && navigator.mediaDevices?.enumerateDevices) {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const cameras = devices.filter((device) => device.kind === 'videoinput');
+        const preferred = cameras.find((device) => {
+          if (device.deviceId === currentId) return false;
+          const label = device.label.toLowerCase();
+          return wantBack
+            ? /back|rear|environment|world/.test(label)
+            : /front|user|facetime/.test(label);
+        });
+        const next = preferred ?? cameras.find((device) => device.deviceId !== currentId);
+        if (next) {
+          await room.switchActiveDevice('videoinput', next.deviceId);
+          switched = true;
+        }
+      }
+
+      if (!switched) {
+        // Some browsers hide the second camera from enumerateDevices until it is
+        // requested, so fall back to flipping the facing mode constraint.
+        const nextFacing = currentFacing === 'environment' ? 'user' : 'environment';
+        await track.restartTrack({
+          facingMode: nextFacing,
+          resolution: { ...CAPTURE_RESOLUTION },
+        });
+        const after = track.mediaStreamTrack.getSettings() as MediaTrackSettings & {
+          facingMode?: string;
+        };
+        switched =
+          (Boolean(after.deviceId) && after.deviceId !== currentId) ||
+          (Boolean(after.facingMode) && after.facingMode !== currentFacing);
+      }
+
+      bump();
+      if (!switched) toast.error('No other camera was found on this device.');
+    } catch {
+      toast.error('Could not switch the camera. Check the browser camera permission.');
+    } finally {
+      setBusy(false);
+    }
+  }, [bump, toast]);
+
   const toggleScreen = useCallback(async () => {
     const room = roomRef.current;
     if (!room) return;
@@ -351,7 +429,10 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     }
     setBusy(true);
     try {
-      await room.localParticipant.setScreenShareEnabled(!screen);
+      await room.localParticipant.setScreenShareEnabled(!screen, {
+        resolution: { ...CAPTURE_RESOLUTION },
+        contentHint: 'detail',
+      });
       setScreen(!screen);
       bump();
     } catch {
@@ -388,6 +469,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       leave,
       toggleMicrophone,
       toggleCamera,
+      switchCamera,
       toggleScreen,
       clearError,
     }),
@@ -408,6 +490,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       leave,
       toggleMicrophone,
       toggleCamera,
+      switchCamera,
       toggleScreen,
       clearError,
     ],

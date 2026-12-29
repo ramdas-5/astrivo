@@ -11,6 +11,7 @@ import {
   MonitorUp,
   PhoneOff,
   PlugZap,
+  SwitchCamera,
 } from 'lucide-react';
 import type { RoomDto, VoiceParticipantDto } from '@astrivo/contracts';
 import { useVoice } from '@/components/voice/voice-provider';
@@ -174,9 +175,7 @@ export function VoiceRoomView({
 
               {viewingShare ? (
                 <ScreenShareViewer
-                  identity={viewingShare.identity}
-                  name={viewingShare.name}
-                  isLocal={viewingShare.isLocal}
+                  participant={viewingShare}
                   onClose={() => setViewingIdentity(null)}
                 />
               ) : null}
@@ -209,6 +208,18 @@ export function VoiceRoomView({
                   {voice.camera ? <Camera className="size-4" /> : <CameraOff className="size-4" />}
                   <span className="hidden sm:inline">{voice.camera ? 'Camera off' : 'Camera'}</span>
                 </Button>
+                {voice.camera ? (
+                  <Button
+                    variant="quiet"
+                    onClick={() => void voice.switchCamera()}
+                    disabled={!voice.grants?.camera || voice.busy}
+                    aria-label="Switch camera"
+                    title="Switch between front and back camera"
+                  >
+                    <SwitchCamera className="size-4" />
+                    <span className="hidden sm:inline">Flip</span>
+                  </Button>
+                ) : null}
                 <Button
                   variant={voice.screen ? 'secondary' : 'quiet'}
                   onClick={() => void voice.toggleScreen()}
@@ -358,6 +369,8 @@ export function VoiceRoomView({
               </li>
               <li>Leaving ends your participation. Closing the tab may keep your seat until the gateway revalidates.</li>
               <li>Screen sharing needs a desktop browser. Phones and tablets cannot capture a screen from a web browser.</li>
+              <li>A live screen share appears as a card; open it to watch, use Fullscreen, or choose Actual size to scroll the shared screen.</li>
+              <li>With your camera on, Flip switches between the front and back camera on phones.</li>
               <li>Hub moderators can remove you from voice when they kick or ban you.</li>
               <li>No participant, speaking indicator or video frame is simulated.</li>
             </ul>

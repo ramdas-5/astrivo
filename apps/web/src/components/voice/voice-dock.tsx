@@ -2,7 +2,16 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { AudioLines, Camera, CameraOff, Mic, MicOff, MonitorUp, PhoneOff } from 'lucide-react';
+import {
+  AudioLines,
+  Camera,
+  CameraOff,
+  Mic,
+  MicOff,
+  MonitorUp,
+  PhoneOff,
+  SwitchCamera,
+} from 'lucide-react';
 import { useVoice } from '@/components/voice/voice-provider';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -20,7 +29,7 @@ export function VoiceDock() {
       aria-label="Active voice call"
       className={cn(
         'fixed inset-x-3 bottom-3 z-40 mx-auto flex max-w-xl flex-wrap items-center gap-2 rounded-md border border-line/50 bg-surface px-3 py-2 shadow-overlay sm:left-auto sm:right-4 sm:mx-0',
-        onOwnRoomPage && 'sm:hidden',
+        onOwnRoomPage && 'hidden',
       )}
     >
       <span
@@ -64,6 +73,18 @@ export function VoiceDock() {
         >
           {voice.camera ? <Camera className="size-4" /> : <CameraOff className="size-4" />}
         </Button>
+        {voice.camera ? (
+          <Button
+            variant="quiet"
+            size="icon"
+            onClick={() => void voice.switchCamera()}
+            disabled={!voice.grants?.camera || voice.status !== 'connected'}
+            aria-label="Switch camera"
+            title="Switch between front and back camera"
+          >
+            <SwitchCamera className="size-4" />
+          </Button>
+        ) : null}
         <Button
           variant={voice.screen ? 'secondary' : 'quiet'}
           size="icon"
