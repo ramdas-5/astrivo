@@ -1,15 +1,5 @@
-import { and, eq, gt, inArray, isNull, or } from 'drizzle-orm';
-import {
-  type Database,
-  hubBans,
-  hubMembers,
-  hubRoles,
-  hubs,
-  memberRoles,
-  rolePermissions,
-  roomPermissionOverrides,
-  rooms,
-} from '@astrivo/database';
+import { sql } from 'drizzle-orm';
+import type { Database } from '@astrivo/database';
 import {
   hasPermission,
   type Permission,
@@ -44,6 +34,7 @@ export interface HubAccess {
   isBanned: boolean;
   roles: RoleSummary[];
   maxPriority: number;
+  memberCount: number;
   subject: PolicySubject;
 }
 
@@ -55,102 +46,125 @@ function normalizeStatus(value: string | null | undefined): MembershipStatus | n
     : null;
 }
 
-export async function getHubAccess(
-  db: Database,
-  hubId: string,
-  userId: string,
-): Promise<HubAccess | null> {
-  const [hub] = await db
-    .select({
-      id: hubs.id,
-      ownerId: hubs.ownerId,
-      name: hubs.name,
-      slug: hubs.slug,
-      description: hubs.description,
-      iconKey: hubs.iconKey,
-    })
-    .from(hubs)
-    .where(and(eq(hubs.id, hubId), isNull(hubs.deletedAt)))
-    .limit(1);
+type GrantRow = {
+  roleId: string;
+  permission: string;
+  effect: 'allow' | 'deny';
+};
 
-  if (!hub) return null;
+type HubAccessRow = {
+  hub_id: string;
+  owner_id: string;
+  hub_name: string;
+  slug: string;
+  hub_description: string | null;
+  icon_key: string;
+  membership_status: string | null;
+  has_ban: boolean;
+  roles: RoleSummary[] | null;
+  grants: GrantRow[] | null;
+  member_count: number;
+};
 
-  // These three lookups are independent of each other; issue them together so
-  // a Hub page pays one round trip here instead of three.
-  const [[membership], [ban], roleRows] = await Promise.all([
-    db
-      .select({ status: hubMembers.membershipStatus })
-      .from(hubMembers)
-      .where(and(eq(hubMembers.hubId, hubId), eq(hubMembers.userId, userId)))
-      .limit(1),
-    db
-      .select({ id: hubBans.id })
-      .from(hubBans)
-      .where(
-        and(
-          eq(hubBans.hubId, hubId),
-          eq(hubBans.userId, userId),
-          or(isNull(hubBans.expiresAt), gt(hubBans.expiresAt, new Date())),
-        ),
+/**
+ * One SQL fragment resolves the Hub, the viewer's membership, active ban,
+ * roles, role grants and active member count in a single round trip. Remote
+ * PostgreSQL (e.g. Neon) makes every extra round trip expensive, so access
+ * checks must not fan out into sequential lookups.
+ */
+function hubAccessColumns(userId: string) {
+  return sql`
+    h.id AS hub_id,
+    h.owner_id,
+    h.name AS hub_name,
+    h.slug,
+    h.description AS hub_description,
+    h.icon_key,
+    (
+      SELECT hm.membership_status::text
+      FROM hub_members hm
+      WHERE hm.hub_id = h.id AND hm.user_id = ${userId}
+      LIMIT 1
+    ) AS membership_status,
+    EXISTS (
+      SELECT 1
+      FROM hub_bans b
+      WHERE b.hub_id = h.id
+        AND b.user_id = ${userId}
+        AND (b.expires_at IS NULL OR b.expires_at > now())
+    ) AS has_ban,
+    COALESCE((
+      SELECT json_agg(
+        json_build_object(
+          'id', r.id,
+          'key', r.key,
+          'name', r.name,
+          'priority', r.priority,
+          'color', r.color
+        )
+        ORDER BY r.priority DESC
       )
-      .limit(1),
-    db
-      .select({
-        id: hubRoles.id,
-        key: hubRoles.key,
-        name: hubRoles.name,
-        priority: hubRoles.priority,
-        color: hubRoles.color,
-      })
-      .from(memberRoles)
-      .innerJoin(hubRoles, eq(memberRoles.roleId, hubRoles.id))
-      .where(
-        and(
-          eq(memberRoles.hubId, hubId),
-          eq(memberRoles.userId, userId),
-          eq(hubRoles.hubId, hubId),
-        ),
-      ),
-  ]);
+      FROM hub_roles r
+      JOIN member_roles mr ON mr.role_id = r.id AND mr.hub_id = r.hub_id
+      WHERE r.hub_id = h.id AND mr.user_id = ${userId}
+    ), '[]'::json) AS roles,
+    COALESCE((
+      SELECT json_agg(
+        json_build_object(
+          'roleId', rp.role_id,
+          'permission', rp.permission_key,
+          'effect', rp.effect::text
+        )
+      )
+      FROM role_permissions rp
+      JOIN member_roles mr ON mr.role_id = rp.role_id AND mr.hub_id = h.id
+      JOIN hub_roles r ON r.id = rp.role_id AND r.hub_id = h.id
+      WHERE mr.user_id = ${userId}
+    ), '[]'::json) AS grants,
+    (
+      SELECT count(*)::int
+      FROM hub_members hm
+      WHERE hm.hub_id = h.id AND hm.membership_status = 'active'
+    ) AS member_count
+  `;
+}
 
-  const membershipStatus = normalizeStatus(membership?.status);
+function buildHubAccess(row: HubAccessRow, userId: string): HubAccess {
+  const roles = row.roles ?? [];
+  const membershipStatus = normalizeStatus(row.membership_status);
   const isMember = membershipStatus === 'active';
-  const isOwner = hub.ownerId === userId;
-  const isBanned = Boolean(ban) || membershipStatus === 'banned';
+  const isOwner = row.owner_id === userId;
+  const isBanned = Boolean(row.has_ban) || membershipStatus === 'banned';
+  const roleIds = roles.map((role) => role.id);
+  const priorityByRole = new Map(roles.map((role) => [role.id, role.priority]));
 
-  const roleIds = roleRows.map((role) => role.id);
-  const [grantRows] = await Promise.all([
-    roleIds.length > 0
-      ? db
-          .select({
-            roleId: rolePermissions.roleId,
-            permission: rolePermissions.permissionKey,
-            effect: rolePermissions.effect,
-          })
-          .from(rolePermissions)
-          .where(inArray(rolePermissions.roleId, roleIds))
-      : Promise.resolve([] as { roleId: string; permission: string; effect: string }[]),
-  ]);
-
-  const grants: RoleGrant[] = grantRows.map((row) => ({
-    roleId: row.roleId,
-    rolePriority: roleRows.find((role) => role.id === row.roleId)?.priority ?? 0,
-    permission: row.permission as RoleGrant['permission'],
-    effect: row.effect as RoleGrant['effect'],
+  const grants: RoleGrant[] = (row.grants ?? []).map((grant) => ({
+    roleId: grant.roleId,
+    rolePriority: priorityByRole.get(grant.roleId) ?? 0,
+    permission: grant.permission as RoleGrant['permission'],
+    effect: grant.effect,
   }));
 
   const maxPriority = isOwner
     ? 100
-    : roleRows.reduce((max, role) => Math.max(max, role.priority), 0);
+    : roles.reduce((max, role) => Math.max(max, role.priority), 0);
 
   return {
-    hub,
+    hub: {
+      id: row.hub_id,
+      ownerId: row.owner_id,
+      name: row.hub_name,
+      slug: row.slug,
+      description: row.hub_description,
+      iconKey: row.icon_key,
+    },
     membershipStatus,
     isMember,
     isOwner,
     isBanned,
-    roles: roleRows,
+    roles,
     maxPriority,
+    memberCount: Number(row.member_count ?? 0),
     subject: {
       userId,
       isOwner,
@@ -160,6 +174,22 @@ export async function getHubAccess(
       grants,
     },
   };
+}
+
+export async function getHubAccess(
+  db: Database,
+  hubId: string,
+  userId: string,
+): Promise<HubAccess | null> {
+  const result = await db.execute<HubAccessRow>(sql`
+    SELECT ${hubAccessColumns(userId)}
+    FROM hubs h
+    WHERE h.id = ${hubId} AND h.deleted_at IS NULL
+    LIMIT 1
+  `);
+  const row = result.rows[0];
+  if (!row) return null;
+  return buildHubAccess(row, userId);
 }
 
 export function requireHubAccess(
@@ -197,46 +227,98 @@ export interface RoomAccess {
   overrides: RoomOverride[];
 }
 
+type RoomAccessRow = HubAccessRow & {
+  room_id: string;
+  room_hub_id: string;
+  category_id: string | null;
+  kind: string;
+  room_name: string;
+  topic: string | null;
+  sort_index: number;
+  slow_mode_seconds: number;
+  archived_at: Date | string | null;
+  overrides: RoomOverride[] | null;
+};
+
+/** Raw SQL rows may surface timestamps as ISO strings depending on parser configuration. */
+function toDateOrNull(value: Date | string | null): Date | null {
+  if (value == null) return null;
+  return value instanceof Date ? value : new Date(value);
+}
+
+function buildRoomAccess(row: RoomAccessRow, userId: string): RoomAccess {
+  return {
+    room: {
+      id: row.room_id,
+      hubId: row.room_hub_id,
+      categoryId: row.category_id,
+      kind: row.kind === 'voice' ? 'voice' : 'text',
+      name: row.room_name,
+      topic: row.topic,
+      sortIndex: Number(row.sort_index),
+      slowModeSeconds: Number(row.slow_mode_seconds),
+      archivedAt: toDateOrNull(row.archived_at),
+    },
+    hub: buildHubAccess(row, userId),
+    overrides: row.overrides ?? [],
+  };
+}
+
+const roomOverrideColumns = sql`
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'subjectType', o.subject_type::text,
+        'subjectId', o.subject_id,
+        'permission', o.permission_key,
+        'effect', o.effect::text
+      )
+    )
+    FROM room_permission_overrides o
+    WHERE o.room_id = r.id
+  ), '[]'::json)
+`;
+
 export async function getRoomAccess(
   db: Database,
   roomId: string,
   userId: string,
 ): Promise<RoomAccess | null> {
-  const [roomRows, overrideRows] = await Promise.all([
-    db
-      .select({
-        id: rooms.id,
-        hubId: rooms.hubId,
-        categoryId: rooms.categoryId,
-        kind: rooms.kind,
-        name: rooms.name,
-        topic: rooms.topic,
-        sortIndex: rooms.sortIndex,
-        slowModeSeconds: rooms.slowModeSeconds,
-        archivedAt: rooms.archivedAt,
-      })
-      .from(rooms)
-      .where(eq(rooms.id, roomId))
-      .limit(1),
-    db
-      .select({
-        subjectType: roomPermissionOverrides.subjectType,
-        subjectId: roomPermissionOverrides.subjectId,
-        permission: roomPermissionOverrides.permissionKey,
-        effect: roomPermissionOverrides.effect,
-      })
-      .from(roomPermissionOverrides)
-      .where(eq(roomPermissionOverrides.roomId, roomId)),
-  ]);
-
-  const [room] = roomRows;
-  if (!room) return null;
-
-  const hub = await getHubAccess(db, room.hubId, userId);
-  if (!hub) return null;
-
-  return { room, hub, overrides: overrideRows };
+  const result = await db.execute<RoomAccessRow>(sql`
+    SELECT
+      r.id AS room_id,
+      r.hub_id AS room_hub_id,
+      r.category_id,
+      r.kind::text AS kind,
+      r.name AS room_name,
+      r.topic,
+      r.sort_index,
+      r.slow_mode_seconds,
+      r.archived_at,
+      ${roomOverrideColumns} AS overrides,
+      ${hubAccessColumns(userId)}
+    FROM rooms r
+    JOIN hubs h ON h.id = r.hub_id AND h.deleted_at IS NULL
+    WHERE r.id = ${roomId}
+    LIMIT 1
+  `);
+  const row = result.rows[0];
+  if (!row) return null;
+  return buildRoomAccess(row, userId);
 }
+
+type RoomWithOverridesRow = {
+  id: string;
+  hub_id: string;
+  category_id: string | null;
+  kind: string;
+  name: string;
+  topic: string | null;
+  sort_index: number;
+  slow_mode_seconds: number;
+  archived_at: Date | string | null;
+  overrides: RoomOverride[] | null;
+};
 
 /**
  * Builds room access from a Hub access record the caller already resolved.
@@ -249,37 +331,40 @@ export async function getRoomAccessWithHub(
   hubId: string,
   hub: HubAccess,
 ): Promise<RoomAccess | null> {
-  const [roomRows, overrideRows] = await Promise.all([
-    db
-      .select({
-        id: rooms.id,
-        hubId: rooms.hubId,
-        categoryId: rooms.categoryId,
-        kind: rooms.kind,
-        name: rooms.name,
-        topic: rooms.topic,
-        sortIndex: rooms.sortIndex,
-        slowModeSeconds: rooms.slowModeSeconds,
-        archivedAt: rooms.archivedAt,
-      })
-      .from(rooms)
-      .where(and(eq(rooms.id, roomId), eq(rooms.hubId, hubId)))
-      .limit(1),
-    db
-      .select({
-        subjectType: roomPermissionOverrides.subjectType,
-        subjectId: roomPermissionOverrides.subjectId,
-        permission: roomPermissionOverrides.permissionKey,
-        effect: roomPermissionOverrides.effect,
-      })
-      .from(roomPermissionOverrides)
-      .where(eq(roomPermissionOverrides.roomId, roomId)),
-  ]);
+  const result = await db.execute<RoomWithOverridesRow>(sql`
+    SELECT
+      r.id,
+      r.hub_id,
+      r.category_id,
+      r.kind::text AS kind,
+      r.name,
+      r.topic,
+      r.sort_index,
+      r.slow_mode_seconds,
+      r.archived_at,
+      ${roomOverrideColumns} AS overrides
+    FROM rooms r
+    WHERE r.id = ${roomId} AND r.hub_id = ${hubId}
+    LIMIT 1
+  `);
+  const row = result.rows[0];
+  if (!row) return null;
 
-  const [room] = roomRows;
-  if (!room) return null;
-
-  return { room, hub, overrides: overrideRows };
+  return {
+    room: {
+      id: row.id,
+      hubId: row.hub_id,
+      categoryId: row.category_id,
+      kind: row.kind === 'voice' ? 'voice' : 'text',
+      name: row.name,
+      topic: row.topic,
+      sortIndex: Number(row.sort_index),
+      slowModeSeconds: Number(row.slow_mode_seconds),
+      archivedAt: toDateOrNull(row.archived_at),
+    },
+    hub,
+    overrides: row.overrides ?? [],
+  };
 }
 
 export function requireRoomPermission(

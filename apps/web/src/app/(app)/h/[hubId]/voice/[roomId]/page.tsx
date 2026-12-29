@@ -3,11 +3,13 @@ import {
   AppError,
   getRoomAccessWithHub,
   mediaConfigured,
+  requireHubAccess,
   requireRoomPermission,
 } from '@astrivo/core';
 import { hasPermission } from '@astrivo/permissions';
 import { getDb } from '@astrivo/database';
-import { loadAppShell, loadHubShell } from '@/lib/server-data';
+import { requireSession } from '@/lib/session';
+import { getHubAccessCached, loadAppShell } from '@/lib/server-data';
 import { VoiceRoomView } from '@/components/voice/voice-room';
 
 export const dynamic = 'force-dynamic';
@@ -18,14 +20,19 @@ export default async function VoiceRoomPage({
   params: Promise<{ hubId: string; roomId: string }>;
 }) {
   const { hubId, roomId } = await params;
-  // Cached in this request: the Hub and app layouts already loaded both.
-  const [hubShell, appShell] = await Promise.all([loadHubShell(hubId), loadAppShell()]);
-  if (!hubShell.ok) notFound();
+  const session = await requireSession(`/h/${hubId}/voice/${roomId}`);
   const db = getDb();
+  // Hub access and app chrome resolve in parallel without waiting for the
+  // Hub layout's sidebar navigation query.
+  const [appShell, hubAccess] = await Promise.all([
+    loadAppShell(),
+    getHubAccessCached(hubId, session.user.id),
+  ]);
 
   let data;
   try {
-    const access = await getRoomAccessWithHub(db, roomId, hubId, hubShell.data.hubAccess);
+    requireHubAccess(hubAccess, 'hub.view');
+    const access = await getRoomAccessWithHub(db, roomId, hubId, hubAccess);
     if (!access || access.room.archivedAt) notFound();
     requireRoomPermission(access, 'room.view');
     if (access.room.kind === 'text') redirect(`/h/${hubId}/r/${roomId}`);

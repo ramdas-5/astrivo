@@ -3,11 +3,13 @@ import {
   AppError,
   getRoomAccessWithHub,
   listRoomMessages,
+  requireHubAccess,
   requireRoomPermission,
 } from '@astrivo/core';
 import { hasPermission } from '@astrivo/permissions';
 import { getDb } from '@astrivo/database';
-import { loadAppShell, loadHubShell } from '@/lib/server-data';
+import { requireSession } from '@/lib/session';
+import { getHubAccessCached, loadAppShell } from '@/lib/server-data';
 import { RoomView } from '@/components/chat/room-view';
 
 export const dynamic = 'force-dynamic';
@@ -18,17 +20,19 @@ export default async function TextRoomPage({
   params: Promise<{ hubId: string; roomId: string }>;
 }) {
   const { hubId, roomId } = await params;
-  // Both loaders are request-cached: the Hub layout already resolved this Hub
-  // access and the app layout already loaded the viewer's profile.
-  const [hubShell, appShell] = await Promise.all([loadHubShell(hubId), loadAppShell()]);
-  if (!hubShell.ok) notFound();
-
+  const session = await requireSession(`/h/${hubId}/r/${roomId}`);
   const db = getDb();
-  const session = hubShell.data.session;
+  // Hub access and app chrome resolve in parallel. The Hub sidebar's room
+  // navigation loads separately in the layout and does not block history.
+  const [appShell, hubAccess] = await Promise.all([
+    loadAppShell(),
+    getHubAccessCached(hubId, session.user.id),
+  ]);
 
   let data;
   try {
-    const access = await getRoomAccessWithHub(db, roomId, hubId, hubShell.data.hubAccess);
+    requireHubAccess(hubAccess, 'hub.view');
+    const access = await getRoomAccessWithHub(db, roomId, hubId, hubAccess);
     if (!access || access.room.archivedAt) notFound();
     requireRoomPermission(access, 'room.view');
     if (access.room.kind === 'voice') redirect(`/h/${hubId}/voice/${roomId}`);

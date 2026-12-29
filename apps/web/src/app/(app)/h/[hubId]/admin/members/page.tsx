@@ -1,8 +1,9 @@
 import { notFound } from 'next/navigation';
 import { getDb } from '@astrivo/database';
-import { getHubAccess, listMembers, listRoles } from '@astrivo/core';
+import { listMembers, listRoles } from '@astrivo/core';
 import { hasPermission } from '@astrivo/permissions';
 import { requireSession } from '@/lib/session';
+import { getHubAccessCached } from '@/lib/server-data';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { MemberActions } from '@/components/hub/member-actions';
@@ -18,15 +19,15 @@ export default async function HubAdminMembersPage({
   const { hubId } = await params;
   const session = await requireSession(`/h/${hubId}/admin/members`);
   const db = getDb();
-  const access = await getHubAccess(db, hubId, session.user.id);
+  const access = await getHubAccessCached(hubId, session.user.id);
   if (!access) notFound();
 
   const canManageMembers = hasPermission('hub.members.manage', access.subject);
   const canManageRoles = hasPermission('hub.roles.manage', access.subject);
 
   const [members, roles] = await Promise.all([
-    listMembers(db, hubId, session.user.id),
-    listRoles(db, hubId, session.user.id),
+    listMembers(db, hubId, session.user.id, access),
+    listRoles(db, hubId, session.user.id, access),
   ]);
 
   return (

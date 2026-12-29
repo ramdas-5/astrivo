@@ -17,8 +17,8 @@ export default async function MembersPage({ params }: { params: Promise<{ hubId:
   if (!shell.ok) return null;
   const db = getDb();
   const [members, roles] = await Promise.all([
-    listMembers(db, hubId, shell.data.session.user.id),
-    listRoles(db, hubId, shell.data.session.user.id),
+    listMembers(db, hubId, shell.data.session.user.id, shell.data.hubAccess),
+    listRoles(db, hubId, shell.data.session.user.id, shell.data.hubAccess),
   ]);
 
   return (

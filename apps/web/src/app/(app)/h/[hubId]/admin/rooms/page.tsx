@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation';
 import { getDb } from '@astrivo/database';
-import { getHubAccess, getRoomNavigation } from '@astrivo/core';
+import { getRoomNavigation } from '@astrivo/core';
 import { requireSession } from '@/lib/session';
+import { getHubAccessCached } from '@/lib/server-data';
 import { RoomsManager } from './rooms-manager';
 
 export const dynamic = 'force-dynamic';
@@ -14,10 +15,10 @@ export default async function HubAdminRoomsPage({
   const { hubId } = await params;
   const session = await requireSession(`/h/${hubId}/admin/rooms`);
   const db = getDb();
-  const access = await getHubAccess(db, hubId, session.user.id);
+  const access = await getHubAccessCached(hubId, session.user.id);
   if (!access) notFound();
 
-  const { categories } = await getRoomNavigation(db, hubId, session.user.id);
+  const { categories } = await getRoomNavigation(db, hubId, session.user.id, access);
 
   return (
     <div className="flex flex-col gap-6 rounded-md border border-line/30 bg-surface p-6 shadow-raised">

@@ -114,30 +114,34 @@ export async function createHub(
       membershipStatus: 'active',
     });
 
-    const roleIds = new Map<string, string>();
-    for (const template of SYSTEM_ROLE_TEMPLATES) {
-      const [role] = await tx
-        .insert(hubRoles)
-        .values({
+    // Batch role, permission and category inserts instead of one round trip
+    // per template row (the previous loop issued ~15 sequential queries).
+    const insertedRoles = await tx
+      .insert(hubRoles)
+      .values(
+        SYSTEM_ROLE_TEMPLATES.map((template) => ({
           hubId: hub.id,
           key: template.key,
           name: template.name,
           priority: template.priority,
           isSystem: true,
           color: template.color,
-        })
-        .returning({ id: hubRoles.id });
-      if (!role) continue;
-      roleIds.set(template.key, role.id);
-      if (template.permissions.length > 0) {
-        await tx.insert(rolePermissions).values(
-          template.permissions.map((permission) => ({
-            roleId: role.id,
-            permissionKey: permission,
-            effect: 'allow' as const,
-          })),
-        );
-      }
+        })),
+      )
+      .returning({ id: hubRoles.id, key: hubRoles.key });
+
+    const roleIds = new Map(insertedRoles.map((role) => [role.key, role.id]));
+    const permissionRows = SYSTEM_ROLE_TEMPLATES.flatMap((template) => {
+      const roleId = roleIds.get(template.key);
+      if (!roleId) return [];
+      return template.permissions.map((permission) => ({
+        roleId,
+        permissionKey: permission,
+        effect: 'allow' as const,
+      }));
+    });
+    if (permissionRows.length > 0) {
+      await tx.insert(rolePermissions).values(permissionRows);
     }
 
     const ownerRoleId = roleIds.get('owner');
@@ -145,19 +149,20 @@ export async function createHub(
       await tx.insert(memberRoles).values({ hubId: hub.id, userId, roleId: ownerRoleId });
     }
 
-    const [textCategory] = await tx
+    const insertedCategories = await tx
       .insert(categories)
-      .values({ hubId: hub.id, name: 'Text rooms', sortIndex: 0 })
-      .returning({ id: categories.id });
-    const [voiceCategory] = await tx
-      .insert(categories)
-      .values({ hubId: hub.id, name: 'Voice rooms', sortIndex: 1 })
-      .returning({ id: categories.id });
+      .values([
+        { hubId: hub.id, name: 'Text rooms', sortIndex: 0 },
+        { hubId: hub.id, name: 'Voice rooms', sortIndex: 1 },
+      ])
+      .returning({ id: categories.id, sortIndex: categories.sortIndex });
+    const textCategoryId = insertedCategories.find((category) => category.sortIndex === 0)?.id ?? null;
+    const voiceCategoryId = insertedCategories.find((category) => category.sortIndex === 1)?.id ?? null;
 
     await tx.insert(rooms).values([
       {
         hubId: hub.id,
-        categoryId: textCategory?.id ?? null,
+        categoryId: textCategoryId,
         kind: 'text',
         name: 'general',
         topic: `Welcome to ${input.name.trim()}`,
@@ -165,7 +170,7 @@ export async function createHub(
       },
       {
         hubId: hub.id,
-        categoryId: voiceCategory?.id ?? null,
+        categoryId: voiceCategoryId,
         kind: 'voice',
         name: 'Lounge',
         topic: 'Drop in and talk',

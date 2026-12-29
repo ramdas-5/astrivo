@@ -60,3 +60,45 @@ This delivery intentionally trims the repository to the core product loop:
 - Run `pnpm db:migrate` and `pnpm db:seed` against a running dev PostgreSQL to verify the regenerated migration and seed end-to-end.
 - Decide whether to accept the Next.js security upgrade recommendation (`next 16.4.3`).
 - Real LiveKit voice/video/screen behavior requires LiveKit credentials and browser devices; only configuration/grant logic is verified by tests.
+
+## Performance pass (2026-12-29)
+
+Remote Neon measurements from the dev machine showed ~250 ms per warm query and
+~2 s to establish a new TLS connection, so sequential queries and idle pool
+eviction dominated perceived speed. Changes made:
+
+- `packages/core/src/access.ts`: `getHubAccess`, `getRoomAccess` and
+  `getRoomAccessWithHub` now resolve Hub/membership/ban/roles/grants/member
+  count (and room overrides) in **one SQL statement** instead of 3-4 sequential
+  queries. `HubAccess` now carries `memberCount`.
+- `packages/core/src/services/rooms.ts`: `getRoomNavigation` accepts a
+  pre-resolved access record and runs rooms+overrides, categories and unread
+  counts in **one parallel batch** (was 4 sequential queries).
+- `packages/core/src/services/messages.ts`: message create (with idempotent
+  conflict handling and outbox event), edit and delete (with outbox + audit)
+  are each a **single data-modifying CTE statement** returning the full DTO,
+  instead of a multi-statement transaction plus a follow-up SELECT.
+- `packages/core/src/services/hubs.ts`: `createHub` batches role, permission
+  and category inserts (~20 queries down to a handful).
+- `packages/core/src/services/roles.ts`: `listRoles` resolves roles and allowed
+  permissions in one query; `listMembers`/`listInvites`/`listRoles` accept
+  preloaded Hub access.
+- Web layouts/pages: request-cached `getHubAccessCached` and `getMeCached`
+  shared across layout + page; admin/invite/rooms/members pages pass the
+  already-loaded access instead of re-querying; room pages no longer wait for
+  the sidebar navigation query before loading room access/history.
+- `packages/database/src/index.ts`: pool keeps TCP connections alive
+  (`keepAlive`, 5 min idle timeout) and `warmPool()` pre-opens connections at
+  server start (wired through `apps/web/src/instrumentation.ts` and the
+  realtime gateway).
+- Realtime gateway marks outbox rows published off the sender ack path (client
+  already deduplicates by message id).
+
+### Verification (this pass)
+
+| Command | Result | Details |
+| --- | --- | --- |
+| `pnpm typecheck` | **PASSED** | 0 errors across all 6 workspace packages. |
+| `pnpm lint` | **PASSED** | ESLint 0 errors/warnings. |
+| `pnpm test` | **PASSED** | 5 test files, 32 tests passed, 0 failed. |
+| Neon read/write smoke (rolled-back transaction) | **PASSED** | `getHubAccess`, `getRoomAccess`, `getRoomNavigation`, `listRoles`, `listMembers`, `createRoomMessage` (fresh + duplicate), `editRoomMessage`, `deleteRoomMessage` (+ outbox/audit rows), `createHub` (5 roles/71 grants/2 categories/2 rooms) all returned expected data; transaction was rolled back, no data persisted. Warm single-statement access query ~260 ms; message create ~540 ms (2 round trips). |

@@ -1,8 +1,9 @@
 import { notFound } from 'next/navigation';
 import { getDb } from '@astrivo/database';
-import { getHubAccess, listInvites } from '@astrivo/core';
+import { listInvites } from '@astrivo/core';
 import { hasPermission } from '@astrivo/permissions';
 import { requireSession } from '@/lib/session';
+import { getHubAccessCached } from '@/lib/server-data';
 import { InvitesPanel } from './invites-panel';
 
 export const dynamic = 'force-dynamic';
@@ -16,13 +17,13 @@ export default async function HubInvitesPage({
   const session = await requireSession(`/h/${hubId}/invites`);
   const db = getDb();
 
-  const access = await getHubAccess(db, hubId, session.user.id);
+  const access = await getHubAccessCached(hubId, session.user.id);
   if (!access) notFound();
 
   const canInvite = hasPermission('hub.invite', access.subject);
   if (!canInvite) notFound();
 
-  const invites = await listInvites(db, hubId, session.user.id);
+  const invites = await listInvites(db, hubId, session.user.id, access);
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col p-4 md:p-8">

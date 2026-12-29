@@ -54,6 +54,48 @@ function toDto(row: MessageRowJoined): MessageDto {
   };
 }
 
+/** Raw SQL variant of the joined message row (pg returns snake_case columns). */
+type RawMessageJoinRow = {
+  id: string;
+  seq: string | number;
+  room_id: string;
+  body: string;
+  created_at: Date | string;
+  edited_at: Date | string | null;
+  deleted_at: Date | string | null;
+  author_id: string;
+  author_username: string;
+  author_display_name: string;
+  author_color: string;
+};
+
+function toIso(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+function toIsoOrNull(value: Date | string | null): string | null {
+  return value == null ? null : toIso(value);
+}
+
+function rawRowToDto(row: RawMessageJoinRow): MessageDto {
+  const deleted = Boolean(row.deleted_at);
+  return {
+    id: row.id,
+    seq: Number(row.seq),
+    roomId: row.room_id,
+    author: {
+      id: row.author_id,
+      username: row.author_username,
+      displayName: row.author_display_name,
+      color: row.author_color,
+    },
+    body: deleted ? '' : row.body,
+    createdAt: toIso(row.created_at),
+    editedAt: toIsoOrNull(row.edited_at),
+    deletedAt: toIsoOrNull(row.deleted_at),
+  };
+}
+
 export async function loadMessageDtos(db: Database, ids: string[]): Promise<MessageDto[]> {
   if (ids.length === 0) return [];
 
@@ -123,57 +165,106 @@ export async function createRoomMessage(
     }
   }
 
-  const result = await db.transaction(async (tx) => {
-    const inserted = await tx
-      .insert(messages)
-      .values({
-        roomId: params.roomId,
-        authorId: params.userId,
-        clientNonce: params.clientNonce,
-        body,
-      })
-      .onConflictDoNothing()
-      .returning({ id: messages.id });
+  // Persist the message, its outbox event and the joined author row in one
+  // statement (one round trip instead of a multi-statement transaction plus a
+  // follow-up SELECT). ON CONFLICT keeps retries idempotent.
+  type CreateMessageRow = RawMessageJoinRow & {
+    created: boolean;
+    outbox_id: string | null;
+  };
 
-    if (inserted.length === 0) {
-      const [existing] = await tx
-        .select({ id: messages.id })
-        .from(messages)
-        .where(
-          and(
-            eq(messages.roomId, params.roomId),
-            eq(messages.authorId, params.userId),
-            eq(messages.clientNonce, params.clientNonce),
-          ),
-        )
-        .limit(1);
-      if (!existing) throw new Error('Idempotent insert failed to resolve');
-      return { messageId: existing.id, created: false, outboxId: null };
-    }
+  const result = await db.execute<CreateMessageRow>(sql`
+    WITH inserted AS (
+      INSERT INTO messages (room_id, author_id, client_nonce, body)
+      VALUES (
+        ${params.roomId}::uuid,
+        ${params.userId}::uuid,
+        ${params.clientNonce},
+        ${body}
+      )
+      ON CONFLICT (room_id, author_id, client_nonce) DO NOTHING
+      RETURNING id, seq, room_id, body, created_at, edited_at, deleted_at, author_id
+    ),
+    outbox AS (
+      INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, payload)
+      SELECT
+        'message',
+        id,
+        'message:created',
+        jsonb_build_object('messageId', id, 'roomId', ${params.roomId}::uuid)
+      FROM inserted
+      RETURNING id
+    ),
+    resolved AS (
+      -- Read the RETURNING payload directly: a base-table scan in the same
+      -- statement uses the pre-insert snapshot and cannot see the new row.
+      SELECT id, seq, room_id, body, created_at, edited_at, deleted_at, author_id, true AS created
+      FROM inserted
+      UNION ALL
+      SELECT m.id, m.seq, m.room_id, m.body, m.created_at, m.edited_at, m.deleted_at, m.author_id, false AS created
+      FROM messages m
+      WHERE m.room_id = ${params.roomId}::uuid
+        AND m.author_id = ${params.userId}::uuid
+        AND m.client_nonce = ${params.clientNonce}
+        AND NOT EXISTS (SELECT 1 FROM inserted)
+      LIMIT 1
+    )
+    SELECT
+      resolved.id,
+      resolved.seq,
+      resolved.room_id,
+      resolved.body,
+      resolved.created_at,
+      resolved.edited_at,
+      resolved.deleted_at,
+      resolved.author_id,
+      u.username AS author_username,
+      u.display_name AS author_display_name,
+      u.avatar_color AS author_color,
+      resolved.created,
+      (SELECT id FROM outbox) AS outbox_id
+    FROM resolved
+    JOIN users u ON u.id = resolved.author_id
+  `);
 
-    const message = inserted[0];
-    if (!message) throw new Error('Message insert returned no row');
+  const row = result.rows[0];
+  if (row) {
+    return {
+      message: rawRowToDto(row),
+      created: Boolean(row.created),
+      outboxId: row.outbox_id ?? null,
+    };
+  }
 
-    const [outbox] = await tx
-      .insert(outboxEvents)
-      .values({
-        aggregateType: 'message',
-        aggregateId: message.id,
-        eventType: 'message:created',
-        payload: { messageId: message.id, roomId: params.roomId },
-      })
-      .returning({ id: outboxEvents.id });
-
-    return { messageId: message.id, created: true, outboxId: outbox?.id ?? null };
-  });
-
-  const [message] = await loadMessageDtos(db, [result.messageId]);
-  if (!message) throw new Error('Failed to load persisted message');
+  // A concurrently committed duplicate can be invisible to the statement
+  // snapshot above; re-read it in a fresh statement.
+  const existing = await db.execute<RawMessageJoinRow>(sql`
+    SELECT
+      m.id,
+      m.seq,
+      m.room_id,
+      m.body,
+      m.created_at,
+      m.edited_at,
+      m.deleted_at,
+      m.author_id,
+      u.username AS author_username,
+      u.display_name AS author_display_name,
+      u.avatar_color AS author_color
+    FROM messages m
+    JOIN users u ON u.id = m.author_id
+    WHERE m.room_id = ${params.roomId}::uuid
+      AND m.author_id = ${params.userId}::uuid
+      AND m.client_nonce = ${params.clientNonce}
+    LIMIT 1
+  `);
+  const existingRow = existing.rows[0];
+  if (!existingRow) throw new Error('Idempotent insert failed to resolve');
 
   return {
-    message,
-    created: result.created,
-    outboxId: result.outboxId,
+    message: rawRowToDto(existingRow),
+    created: false,
+    outboxId: null,
   };
 }
 
@@ -274,22 +365,42 @@ export async function editRoomMessage(
   const body = bodyInput.replace(/\u0000/g, '').trim();
   if (body.length === 0) throw validation('Write a message first.');
 
-  await db.transaction(async (tx) => {
-    await tx
-      .update(messages)
-      .set({ body, editedAt: new Date() })
-      .where(eq(messages.id, messageId));
-    await tx.insert(outboxEvents).values({
-      aggregateType: 'message',
-      aggregateId: messageId,
-      eventType: 'message:updated',
-      payload: { messageId, roomId: row.roomId },
-    });
-  });
+  const result = await db.execute<RawMessageJoinRow>(sql`
+    WITH updated AS (
+      UPDATE messages
+      SET body = ${body}, edited_at = now()
+      WHERE id = ${messageId}::uuid
+      RETURNING id, seq, room_id, body, created_at, edited_at, deleted_at, author_id
+    ),
+    outbox AS (
+      INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, payload)
+      SELECT
+        'message',
+        id,
+        'message:updated',
+        jsonb_build_object('messageId', id, 'roomId', ${row.roomId}::uuid)
+      FROM updated
+      RETURNING id
+    )
+    SELECT
+      updated.id,
+      updated.seq,
+      updated.room_id,
+      updated.body,
+      updated.created_at,
+      updated.edited_at,
+      updated.deleted_at,
+      updated.author_id,
+      u.username AS author_username,
+      u.display_name AS author_display_name,
+      u.avatar_color AS author_color
+    FROM updated
+    JOIN users u ON u.id = updated.author_id
+  `);
 
-  const [dto] = await loadMessageDtos(db, [messageId]);
-  if (!dto) throw new Error('Failed to load updated message');
-  return dto;
+  const edited = result.rows[0];
+  if (!edited) throw new Error('Failed to load updated message');
+  return rawRowToDto(edited);
 }
 
 export async function deleteRoomMessage(
@@ -307,31 +418,58 @@ export async function deleteRoomMessage(
     hasPermission('message.delete_own', access.hub.subject, { overrides: access.overrides });
   if (!canManage && !canDeleteOwn) throw forbidden('You cannot delete that message.');
 
-  await db.transaction(async (tx) => {
-    await tx
-      .update(messages)
-      .set({ deletedAt: new Date(), body: '' })
-      .where(eq(messages.id, messageId));
-    await tx.insert(outboxEvents).values({
-      aggregateType: 'message',
-      aggregateId: messageId,
-      eventType: 'message:deleted',
-      payload: { messageId, roomId: row.roomId },
-    });
+  const auditMetadata = JSON.stringify({
+    roomId: row.roomId,
+    moderation: canManage && row.authorId !== userId,
   });
 
-  await recordAudit(db, {
-    actorId: userId,
-    hubId: access.hub.hub.id,
-    action: 'message.delete',
-    targetType: 'message',
-    targetId: messageId,
-    metadata: { roomId: row.roomId, moderation: canManage && row.authorId !== userId },
-  });
+  const result = await db.execute<RawMessageJoinRow>(sql`
+    WITH updated AS (
+      UPDATE messages
+      SET deleted_at = now(), body = ''
+      WHERE id = ${messageId}::uuid
+      RETURNING id, seq, room_id, body, created_at, edited_at, deleted_at, author_id
+    ),
+    outbox AS (
+      INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, payload)
+      SELECT
+        'message',
+        id,
+        'message:deleted',
+        jsonb_build_object('messageId', id, 'roomId', room_id)
+      FROM updated
+      RETURNING id
+    ),
+    audit AS (
+      INSERT INTO audit_logs (actor_id, hub_id, action, target_type, target_id, metadata)
+      SELECT
+        ${userId}::uuid,
+        ${access.hub.hub.id}::uuid,
+        'message.delete',
+        'message',
+        ${messageId},
+        ${auditMetadata}::jsonb
+      FROM updated
+    )
+    SELECT
+      updated.id,
+      updated.seq,
+      updated.room_id,
+      updated.body,
+      updated.created_at,
+      updated.edited_at,
+      updated.deleted_at,
+      updated.author_id,
+      u.username AS author_username,
+      u.display_name AS author_display_name,
+      u.avatar_color AS author_color
+    FROM updated
+    JOIN users u ON u.id = updated.author_id
+  `);
 
-  const [dto] = await loadMessageDtos(db, [messageId]);
-  if (!dto) throw new Error('Failed to load deleted message');
-  return dto;
+  const deleted = result.rows[0];
+  if (!deleted) throw new Error('Failed to load deleted message');
+  return rawRowToDto(deleted);
 }
 
 export async function markRoomRead(

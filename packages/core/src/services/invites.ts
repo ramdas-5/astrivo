@@ -12,7 +12,7 @@ import {
 import type { InviteDto } from '@astrivo/contracts';
 import { generateToken, hashToken } from '@astrivo/security';
 import { conflict, forbidden, notFound, validation } from '../errors';
-import { getHubAccess, requireHubAccess } from '../access';
+import { getHubAccess, requireHubAccess, type HubAccess } from '../access';
 import { recordAudit } from './audit';
 
 export interface CreateInviteResult {
@@ -88,8 +88,9 @@ export async function listInvites(
   db: Database,
   hubId: string,
   userId: string,
+  accessInput?: HubAccess | null,
 ): Promise<InviteDto[]> {
-  const access = await getHubAccess(db, hubId, userId);
+  const access = accessInput ?? (await getHubAccess(db, hubId, userId));
   requireHubAccess(access, 'hub.invite');
 
   const rows = await db

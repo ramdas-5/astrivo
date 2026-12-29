@@ -22,8 +22,14 @@ export function createPool(connectionString = databaseUrl()): Pool {
   return new Pool({
     connectionString,
     max: Number(process.env.DATABASE_POOL_MAX ?? 10),
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 10_000,
+    // Keep pooled TLS connections warm. Against a remote database (e.g. Neon)
+    // a 30s idle close made almost every page navigation pay a fresh TLS +
+    // SCRAM handshake; TCP keepalive stops NAT/pooler idle drops too.
+    idleTimeoutMillis: Number(process.env.DATABASE_IDLE_TIMEOUT_MS ?? 300_000),
+    connectionTimeoutMillis: 15_000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10_000,
+    application_name: 'astrivo',
   });
 }
 
@@ -50,5 +56,20 @@ export async function closeDb(): Promise<void> {
     await globalForDb.__astrivoPool.end();
     globalForDb.__astrivoPool = undefined;
     globalForDb.__astrivoDb = undefined;
+  }
+}
+
+/**
+ * Opens pooled connections ahead of the first request. Establishing a TLS +
+ * SCRAM connection to a remote PostgreSQL provider (e.g. Neon) can take
+ * seconds; doing it during server startup keeps the first page load fast.
+ */
+export async function warmPool(connections = 6): Promise<void> {
+  const pool = getPool();
+  const max = Number(process.env.DATABASE_POOL_MAX ?? 10);
+  const count = Math.max(1, Math.min(connections, Number.isFinite(max) ? max : 10));
+  const results = await Promise.allSettled(Array.from({ length: count }, () => pool.connect()));
+  for (const result of results) {
+    if (result.status === 'fulfilled') result.value.release();
   }
 }

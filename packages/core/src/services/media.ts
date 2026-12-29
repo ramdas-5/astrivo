@@ -65,13 +65,23 @@ export async function issueMediaToken(
   if (grants.camera) sources.push(TrackSource.CAMERA);
   if (grants.screen) sources.push(TrackSource.SCREEN_SHARE);
 
-  const [author] = await db
-    .select({ displayName: users.displayName })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1);
-
   const roomName = `h:${access.room.hubId}:voice:${access.room.id}`;
+
+  // Display name and the current voice session are independent reads.
+  const [[author], [ongoing]] = await Promise.all([
+    db
+      .select({ displayName: users.displayName })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1),
+    db
+      .select({ id: voiceSessions.id })
+      .from(voiceSessions)
+      .where(and(eq(voiceSessions.roomId, access.room.id), isNull(voiceSessions.endedAt)))
+      .orderBy(desc(voiceSessions.startedAt))
+      .limit(1),
+  ]);
+
   const token = new AccessToken(config.apiKey, config.apiSecret, {
     identity: userId,
     name: author?.displayName ?? 'Astrivo member',
@@ -88,13 +98,6 @@ export async function issueMediaToken(
   });
 
   const jwt = await token.toJwt();
-
-  const [ongoing] = await db
-    .select({ id: voiceSessions.id })
-    .from(voiceSessions)
-    .where(and(eq(voiceSessions.roomId, access.room.id), isNull(voiceSessions.endedAt)))
-    .orderBy(desc(voiceSessions.startedAt))
-    .limit(1);
 
   let sessionId = ongoing?.id ?? null;
   if (!sessionId) {

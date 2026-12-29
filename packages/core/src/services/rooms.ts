@@ -9,13 +9,14 @@ import {
   type Database,
 } from '@astrivo/database';
 import type { CategoryDto, RoomDto } from '@astrivo/contracts';
-import { hasPermission, type Permission } from '@astrivo/permissions';
+import { hasPermission, type Permission, type RoomOverride } from '@astrivo/permissions';
 import { conflict, forbidden, notFound } from '../errors';
 import {
   getHubAccess,
   getRoomAccess,
   requireHubAccess,
   requireRoomPermission,
+  type HubAccess,
 } from '../access';
 import { recordAudit } from './audit';
 
@@ -52,88 +53,106 @@ const toRoomDto = (row: {
   unreadCount,
 });
 
+type NavigationRoomRow = {
+  id: string;
+  hub_id: string;
+  category_id: string | null;
+  kind: string;
+  name: string;
+  topic: string | null;
+  sort_index: number;
+  overrides: RoomOverride[] | null;
+};
+
 export async function getRoomNavigation(
   db: Database,
   hubId: string,
   userId: string,
+  accessInput?: HubAccess | null,
 ): Promise<{ categories: CategoryDto[]; canManageRooms: boolean; defaultTextRoomId: string | null }> {
-  const access = await getHubAccess(db, hubId, userId);
+  const access = accessInput ?? (await getHubAccess(db, hubId, userId));
   requireHubAccess(access, 'hub.view');
 
-  const roomRows = await db
-    .select({
-      id: rooms.id,
-      hubId: rooms.hubId,
-      categoryId: rooms.categoryId,
-      kind: rooms.kind,
-      name: rooms.name,
-      topic: rooms.topic,
-      sortIndex: rooms.sortIndex,
-    })
-    .from(rooms)
-    .where(and(eq(rooms.hubId, hubId), isNull(rooms.archivedAt)))
-    .orderBy(rooms.sortIndex, rooms.name);
+  // All three reads are independent of each other: one round trip instead of
+  // the previous four sequential queries. Overrides are aggregated onto each
+  // room and unread counts are scoped by the Hub join.
+  const [roomResult, categoryRows, unreadRows] = await Promise.all([
+    db.execute<NavigationRoomRow>(sql`
+      SELECT
+        r.id,
+        r.hub_id,
+        r.category_id,
+        r.kind::text AS kind,
+        r.name,
+        r.topic,
+        r.sort_index,
+        COALESCE((
+          SELECT json_agg(
+            json_build_object(
+              'subjectType', o.subject_type::text,
+              'subjectId', o.subject_id,
+              'permission', o.permission_key,
+              'effect', o.effect::text
+            )
+          )
+          FROM room_permission_overrides o
+          WHERE o.room_id = r.id
+        ), '[]'::json) AS overrides
+      FROM rooms r
+      WHERE r.hub_id = ${hubId} AND r.archived_at IS NULL
+      ORDER BY r.sort_index, r.name
+    `),
+    db
+      .select({ id: categories.id, name: categories.name, sortIndex: categories.sortIndex })
+      .from(categories)
+      .where(eq(categories.hubId, hubId))
+      .orderBy(categories.sortIndex, categories.name),
+    db
+      .select({
+        roomId: messages.roomId,
+        unread: sql<number>`count(*)::int`,
+      })
+      .from(messages)
+      .innerJoin(rooms, eq(rooms.id, messages.roomId))
+      .leftJoin(
+        messageReads,
+        and(eq(messageReads.roomId, messages.roomId), eq(messageReads.userId, userId)),
+      )
+      .where(
+        and(
+          eq(rooms.hubId, hubId),
+          isNull(rooms.archivedAt),
+          ne(messages.authorId, userId),
+          isNull(messages.deletedAt),
+          sql`${messages.seq} > coalesce(${messageReads.lastReadSeq}, 0)`,
+        ),
+      )
+      .groupBy(messages.roomId),
+  ]);
 
-  const categoryRows = await db
-    .select({ id: categories.id, name: categories.name, sortIndex: categories.sortIndex })
-    .from(categories)
-    .where(eq(categories.hubId, hubId))
-    .orderBy(categories.sortIndex, categories.name);
-
-  const overrides = roomRows.length
-    ? await db
-        .select({
-          roomId: roomPermissionOverrides.roomId,
-          subjectType: roomPermissionOverrides.subjectType,
-          subjectId: roomPermissionOverrides.subjectId,
-          permission: roomPermissionOverrides.permissionKey,
-          effect: roomPermissionOverrides.effect,
-        })
-        .from(roomPermissionOverrides)
-        .where(
-          inArray(
-            roomPermissionOverrides.roomId,
-            roomRows.map((room) => room.id),
-          ),
-        )
-    : [];
-
-  const visibleRooms = roomRows.filter((room) =>
-    hasPermission('room.view', access.subject, {
-      overrides: overrides.filter((override) => override.roomId === room.id),
-    }),
-  );
-
-  const unreadRows = visibleRooms.length
-    ? await db
-        .select({
-          roomId: messages.roomId,
-          unread: sql<number>`count(*)::int`,
-        })
-        .from(messages)
-        .leftJoin(
-          messageReads,
-          and(eq(messageReads.roomId, messages.roomId), eq(messageReads.userId, userId)),
-        )
-        .where(
-          and(
-            inArray(
-              messages.roomId,
-              visibleRooms.map((room) => room.id),
-            ),
-            ne(messages.authorId, userId),
-            isNull(messages.deletedAt),
-            sql`${messages.seq} > coalesce(${messageReads.lastReadSeq}, 0)`,
-          ),
-        )
-        .groupBy(messages.roomId)
-    : [];
+  const visibleRooms = roomResult.rows
+    .filter((room) =>
+      hasPermission('room.view', access.subject, { overrides: room.overrides ?? [] }),
+    )
+    .map(
+      (room): RoomDto => ({
+        id: room.id,
+        hubId: room.hub_id,
+        categoryId: room.category_id,
+        kind: room.kind === 'voice' ? 'voice' : 'text',
+        name: room.name,
+        topic: room.topic,
+        sortIndex: Number(room.sort_index),
+        unreadCount: 0,
+      }),
+    );
 
   const unreadByRoom = new Map(unreadRows.map((row) => [row.roomId, Number(row.unread ?? 0)]));
 
-  const withUnread = visibleRooms.map((room) =>
-    toRoomDto(room, unreadByRoom.get(room.id) ?? 0),
-  );
+  const withUnread = visibleRooms.map((room) => ({
+    ...room,
+    unreadCount: unreadByRoom.get(room.id) ?? 0,
+  }));
 
   const grouped: CategoryDto[] = categoryRows.map((category) => ({
     id: category.id,

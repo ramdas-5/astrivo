@@ -2,15 +2,20 @@ import { cache } from 'react';
 import { requireSession } from '@/lib/session';
 import {
   AppError,
-  getHubMemberCount,
-  getHubOverview,
+  getHubAccess,
   getMe,
   getRoomNavigation,
   listHubs,
+  requireHubAccess,
   type HubAccess,
 } from '@astrivo/core';
 import { hasPermission } from '@astrivo/permissions';
 import { getDb } from '@astrivo/database';
+
+/** Request-scoped profile read shared by the app chrome and settings pages. */
+export const getMeCached = cache(async (userId: string) => {
+  return getMe(getDb(), userId);
+});
 
 /**
  * Request-scoped app chrome. The layout and any page that also needs the
@@ -20,7 +25,7 @@ export const loadAppShell = cache(async (nextPath?: string) => {
   const session = await requireSession(nextPath);
   const db = getDb();
   const [me, hubs] = await Promise.all([
-    getMe(db, session.user.id),
+    getMeCached(session.user.id),
     listHubs(db, session.user.id),
   ]);
 
@@ -28,6 +33,15 @@ export const loadAppShell = cache(async (nextPath?: string) => {
 });
 
 export type AppShellData = Awaited<ReturnType<typeof loadAppShell>>;
+
+/**
+ * Request-scoped Hub authorization. A Hub layout, its admin layout and the
+ * page itself all resolve the same access record, so React's cache keeps this
+ * to a single query per render.
+ */
+export const getHubAccessCached = cache(async (hubId: string, userId: string) => {
+  return getHubAccess(getDb(), hubId, userId);
+});
 
 export type HubShellResult =
   | { ok: true; data: HubShellData }
@@ -37,8 +51,8 @@ export interface HubShellData {
   session: Awaited<ReturnType<typeof requireSession>>;
   /** Full access record, reuse it for room access instead of re-querying. */
   hubAccess: HubAccess;
-  hub: Awaited<ReturnType<typeof getHubOverview>>['hub'];
-  roles: Awaited<ReturnType<typeof getHubOverview>>['roles'];
+  hub: HubAccess['hub'];
+  roles: HubAccess['roles'];
   isOwner: boolean;
   memberCount: number;
   categories: Awaited<ReturnType<typeof getRoomNavigation>>['categories'];
@@ -61,22 +75,21 @@ export const loadHubShell = cache(async (hubId: string): Promise<HubShellResult>
   const session = await requireSession(`/h/${hubId}`);
   const db = getDb();
   try {
-    const overview = await getHubOverview(db, hubId, session.user.id);
-    const [navigation, memberCount] = await Promise.all([
-      getRoomNavigation(db, hubId, session.user.id),
-      getHubMemberCount(db, hubId),
-    ]);
-    const subject = overview.subject;
+    const access = await getHubAccessCached(hubId, session.user.id);
+    requireHubAccess(access, 'hub.view');
+
+    const navigation = await getRoomNavigation(db, hubId, session.user.id, access);
+    const subject = access.subject;
 
     return {
       ok: true,
       data: {
         session,
-        hubAccess: overview,
-        hub: overview.hub,
-        roles: overview.roles,
-        isOwner: overview.isOwner,
-        memberCount,
+        hubAccess: access,
+        hub: access.hub,
+        roles: access.roles,
+        isOwner: access.isOwner,
+        memberCount: access.memberCount,
         categories: navigation.categories,
         defaultTextRoomId: navigation.defaultTextRoomId,
         permissions: {

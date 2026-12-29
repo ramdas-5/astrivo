@@ -2,9 +2,10 @@ import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { Hash, Volume2, Plus, ArrowRight } from 'lucide-react';
 import { getDb } from '@astrivo/database';
-import { getHubAccess, getRoomNavigation } from '@astrivo/core';
+import { getRoomNavigation } from '@astrivo/core';
 import { hasPermission } from '@astrivo/permissions';
 import { requireSession } from '@/lib/session';
+import { getHubAccessCached } from '@/lib/server-data';
 import { Badge } from '@/components/ui/badge';
 import { buttonClass } from '@/components/ui/button';
 
@@ -19,11 +20,11 @@ export default async function HubRoomsPage({
   const session = await requireSession(`/h/${hubId}/rooms`);
   const db = getDb();
 
-  const access = await getHubAccess(db, hubId, session.user.id);
+  const access = await getHubAccessCached(hubId, session.user.id);
   if (!access) notFound();
 
   const canManage = hasPermission('room.create', access.subject);
-  const { categories } = await getRoomNavigation(db, hubId, session.user.id);
+  const { categories } = await getRoomNavigation(db, hubId, session.user.id, access);
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col p-4 md:p-8">

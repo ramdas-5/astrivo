@@ -2,8 +2,9 @@ import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { Users, Hash, ShieldCheck, UserPlus, ArrowRight } from 'lucide-react';
 import { getDb } from '@astrivo/database';
-import { getHubAccess, getRoomNavigation, listMembers } from '@astrivo/core';
+import { getRoomNavigation, listMembers } from '@astrivo/core';
 import { requireSession } from '@/lib/session';
+import { getHubAccessCached } from '@/lib/server-data';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,12 +16,12 @@ export default async function HubAdminOverviewPage({
   const { hubId } = await params;
   const session = await requireSession(`/h/${hubId}/admin`);
   const db = getDb();
-  const access = await getHubAccess(db, hubId, session.user.id);
+  const access = await getHubAccessCached(hubId, session.user.id);
   if (!access) notFound();
 
   const [{ categories }, members] = await Promise.all([
-    getRoomNavigation(db, hubId, session.user.id),
-    listMembers(db, hubId, session.user.id),
+    getRoomNavigation(db, hubId, session.user.id, access),
+    listMembers(db, hubId, session.user.id, access),
   ]);
 
   const totalRooms = categories.reduce((sum: number, c) => sum + c.rooms.length, 0);

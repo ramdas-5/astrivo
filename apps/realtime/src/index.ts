@@ -19,7 +19,7 @@ import {
   unpublishedOutbox,
   type AuthUser,
 } from '@astrivo/core';
-import { getPool, getDb } from '@astrivo/database';
+import { getPool, getDb, warmPool } from '@astrivo/database';
 import { allowedOrigins, cookieName, PORT } from './config';
 
 interface SocketState {
@@ -254,7 +254,15 @@ io.on('connection', (socket: Socket) => {
             'message:created',
             envelope('message:created', result.message),
           );
-          if (result.outboxId) await markOutboxPublished(db, result.outboxId);
+          // Mark the outbox row published without delaying the sender's ack;
+          // clients de-duplicate by message id if the poller races this update.
+          if (result.outboxId) {
+            void markOutboxPublished(db, result.outboxId).catch((error: unknown) => {
+              logger.warn('realtime.outbox_mark_failed', {
+                error: error instanceof Error ? error.message.slice(0, 160) : 'unknown',
+              });
+            });
+          }
           respond({
             requestId,
             ok: true,
@@ -404,6 +412,12 @@ async function attachRedis(): Promise<void> {
 
 async function main(): Promise<void> {
   await attachRedis();
+  // Warm remote database connections while the server starts listening.
+  void warmPool(4).catch((error: unknown) => {
+    logger.warn('realtime.db_warm_failed', {
+      error: error instanceof Error ? error.message.slice(0, 160) : 'unknown',
+    });
+  });
   httpServer.listen(PORT, () => {
     logger.info('realtime.listening', { port: PORT, origins: allowed.length });
   });

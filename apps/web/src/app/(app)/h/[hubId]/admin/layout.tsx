@@ -1,9 +1,8 @@
 import { notFound, redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { getDb } from '@astrivo/database';
-import { getHubAccess } from '@astrivo/core';
 import { hasPermission } from '@astrivo/permissions';
 import { requireSession } from '@/lib/session';
+import { getHubAccessCached } from '@/lib/server-data';
 import { AdminNav } from './admin-nav';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +16,7 @@ export default async function HubAdminLayout({
 }) {
   const { hubId } = await params;
   const session = await requireSession(`/h/${hubId}/admin`);
-  const access = await getHubAccess(getDb(), hubId, session.user.id);
+  const access = await getHubAccessCached(hubId, session.user.id);
   if (!access) notFound();
 
   const permissions = {

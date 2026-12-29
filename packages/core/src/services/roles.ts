@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { hubRoles, memberRoles, rolePermissions, type Database } from '@astrivo/database';
 import {
   canManageRole,
@@ -6,7 +6,7 @@ import {
   type Permission,
 } from '@astrivo/permissions';
 import { conflict, forbidden, notFound, validation } from '../errors';
-import { getHubAccess, requireHubAccess } from '../access';
+import { getHubAccess, requireHubAccess, type HubAccess } from '../access';
 import { recordAudit } from './audit';
 
 export interface RoleWithPermissions {
@@ -19,54 +19,52 @@ export interface RoleWithPermissions {
   permissions: Permission[];
 }
 
+type RoleRow = {
+  id: string;
+  key: string;
+  name: string;
+  priority: number;
+  is_system: boolean;
+  color: string;
+  permissions: string[] | null;
+};
+
 export async function listRoles(
   db: Database,
   hubId: string,
   userId: string,
+  accessInput?: HubAccess | null,
 ): Promise<RoleWithPermissions[]> {
-  const access = await getHubAccess(db, hubId, userId);
+  const access = accessInput ?? (await getHubAccess(db, hubId, userId));
   requireHubAccess(access, 'hub.view');
 
-  const roles = await db
-    .select({
-      id: hubRoles.id,
-      key: hubRoles.key,
-      name: hubRoles.name,
-      priority: hubRoles.priority,
-      isSystem: hubRoles.isSystem,
-      color: hubRoles.color,
-    })
-    .from(hubRoles)
-    .where(eq(hubRoles.hubId, hubId))
-    .orderBy(desc(hubRoles.priority));
+  // Roles and their allowed permissions come back in one round trip.
+  const result = await db.execute<RoleRow>(sql`
+    SELECT
+      r.id,
+      r.key,
+      r.name,
+      r.priority,
+      r.is_system,
+      r.color,
+      COALESCE((
+        SELECT json_agg(rp.permission_key)
+        FROM role_permissions rp
+        WHERE rp.role_id = r.id AND rp.effect = 'allow'
+      ), '[]'::json) AS permissions
+    FROM hub_roles r
+    WHERE r.hub_id = ${hubId}
+    ORDER BY r.priority DESC
+  `);
 
-  const permissions =
-    roles.length > 0
-      ? await db
-          .select({
-            roleId: rolePermissions.roleId,
-            permission: rolePermissions.permissionKey,
-            effect: rolePermissions.effect,
-          })
-          .from(rolePermissions)
-          .where(
-            inArray(
-              rolePermissions.roleId,
-              roles.map((role) => role.id),
-            ),
-          )
-      : [];
-
-  return roles.map((role) => ({
-    ...role,
-    permissions: permissions
-      .filter(
-        (permission) =>
-          permission.roleId === role.id &&
-          permission.effect === 'allow' &&
-          isPermission(permission.permission),
-      )
-      .map((permission) => permission.permission as Permission),
+  return result.rows.map((role) => ({
+    id: role.id,
+    key: role.key,
+    name: role.name,
+    priority: Number(role.priority),
+    isSystem: Boolean(role.is_system),
+    color: role.color,
+    permissions: (role.permissions ?? []).filter(isPermission),
   }));
 }
 

@@ -1,8 +1,6 @@
 import Link from 'next/link';
 import { Plus, UsersRound } from 'lucide-react';
-import { listHubs } from '@astrivo/core';
-import { getDb } from '@astrivo/database';
-import { requireSession } from '@/lib/session';
+import { loadAppShell } from '@/lib/server-data';
 import { Badge } from '@/components/ui/badge';
 import { buttonClass } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -11,8 +9,8 @@ export const metadata = { title: 'Your Hubs' };
 export const dynamic = 'force-dynamic';
 
 export default async function HubsPage() {
-  const session = await requireSession('/hubs');
-  const hubs = await listHubs(getDb(), session.user.id);
+  // The app layout already loaded the viewer's Hubs; reuse them.
+  const { hubs } = await loadAppShell('/hubs');
 
   return (
     <div className="scroll-contained flex-1">

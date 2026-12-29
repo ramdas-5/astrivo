@@ -9,7 +9,7 @@ import {
 } from '@astrivo/database';
 import type { MemberDto } from '@astrivo/contracts';
 import { conflict, forbidden, notFound } from '../errors';
-import { getHubAccess, requireHubAccess } from '../access';
+import { getHubAccess, requireHubAccess, type HubAccess } from '../access';
 import { recordAudit } from './audit';
 import { removeUserFromVoice } from './media';
 
@@ -17,8 +17,9 @@ export async function listMembers(
   db: Database,
   hubId: string,
   userId: string,
+  accessInput?: HubAccess | null,
 ): Promise<MemberDto[]> {
-  const access = await getHubAccess(db, hubId, userId);
+  const access = accessInput ?? (await getHubAccess(db, hubId, userId));
   requireHubAccess(access, 'hub.members.view');
 
   const rows = await db
@@ -51,7 +52,7 @@ export async function listMembers(
       roleName: row.roleName ?? 'No role',
       rolePriority: row.rolePriority ?? 0,
       joinedAt: row.joinedAt.toISOString(),
-      isOwner: row.userId === access!.hub.ownerId,
+      isOwner: row.userId === access.hub.ownerId,
     };
     if (!existing || candidate.rolePriority > existing.rolePriority) {
       byUser.set(row.userId, candidate);
