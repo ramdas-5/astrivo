@@ -4,6 +4,7 @@ import { loadHubShell } from '@/lib/server-data';
 import { Badge } from '@/components/ui/badge';
 import { buttonClass } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { LeaveHubButton } from '@/components/hub/leave-hub-button';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,7 +12,7 @@ export default async function HubHomePage({ params }: { params: Promise<{ hubId:
   const { hubId } = await params;
   const result = await loadHubShell(hubId);
   if (!result.ok) return null;
-  const { hub, categories, memberCount, permissions, roles } = result.data;
+  const { hub, categories, memberCount, permissions, roles, isOwner } = result.data;
 
   const textRooms = categories.flatMap((category) => category.rooms).filter((room) => room.kind === 'text');
   const voiceRooms = categories.flatMap((category) => category.rooms).filter((room) => room.kind === 'voice');
@@ -57,6 +58,7 @@ export default async function HubHomePage({ params }: { params: Promise<{ hubId:
                   <Settings className="size-4" aria-hidden="true" /> Settings
                 </Link>
               ) : null}
+              {!isOwner ? <LeaveHubButton hubId={hub.id} hubName={hub.name} /> : null}
             </div>
           </div>
           {hub.description ? (
@@ -163,6 +165,11 @@ export default async function HubHomePage({ params }: { params: Promise<{ hubId:
             <li>Manage membership: {permissions.manageMembers ? 'yes' : 'no'}</li>
             <li>Manage roles: {permissions.manageRoles ? 'yes' : 'no'}</li>
           </ul>
+          <p className="mt-3 border-t border-line/30 pt-3 text-caption text-muted">
+            {isOwner
+              ? 'As the Hub owner, you cannot leave your own Hub.'
+              : 'Leaving removes your access to this Hub. You can rejoin if it is public or if you receive a new invite.'}
+          </p>
         </section>
       </div>
     </div>

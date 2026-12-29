@@ -257,3 +257,33 @@ owners opt in to `public` visibility from Hub management.
 | SSR/UI smoke (`localhost:3000`) | **PASSED** | `/search` 200 with “Search & Discover”, “Available Hubs”, Study Circle; `/search?q=mira&scope=users` contains Mira Chen; `/u/alex-demo` 200 with display name, username and bio; missing profile 404; `/discover` reaches `/search`; `/hubs` 200; `/hubs/new` contains Visibility selector; owner admin contains “Hub visibility”/“Save visibility”; Hub home shows Public badge. |
 | Browser interaction test | **NOT RUN** | Client-side debounce/join/form interactions were verified through API and SSR HTML only; no browser automation was executed in this pass. |
 | `pnpm build` | **NOT RUN (known blocker)** | Main checkout remains on `next@16.4.3`, whose security advisory guard blocks production builds; upgrade to a patched release is still required. |
+
+## Leave Hub action (2026-12-29)
+
+Added a member-facing **Leave Hub** option on Hub home for active non-owner members,
+including people who joined a public Hub from Search & Discover. Owners are told they
+cannot leave their own Hub; the server keeps the same ownership guard.
+
+### Implementation
+
+- **UI** (`apps/web/src/components/hub/leave-hub-button.tsx`): confirmation dialog
+  explains that room and message access will be lost; loading state disables repeat
+  submissions; failures show both an inline alert and toast; success redirects to
+  `/hubs` and refreshes the app shell.
+- **Hub home** (`apps/web/src/app/(app)/h/[hubId]/page.tsx`): renders **Leave Hub** in
+  the header for non-owners and adds a note in “Your access” explaining leaving and
+  owner restrictions.
+- **API** (`apps/web/src/app/api/v1/hubs/[hubId]/leave/route.ts`): added a 20 req/min
+  per-user rate limit; existing `leaveHub` marks membership `left`, removes role
+  assignments and writes a `hub.leave` audit record.
+
+### Verification (leave action pass)
+
+| Command / check | Result | Details |
+| --- | --- | --- |
+| `pnpm typecheck` | **PASSED** | 0 errors across all 6 workspace packages. |
+| `pnpm lint` | **PASSED** | ESLint 0 errors/warnings. |
+| `pnpm test` | **PASSED** | 6 test files, 35 tests passed, 0 failed. |
+| API smoke (`localhost:3000`) | **PASSED** | Unauthenticated leave → 401; owner leave → 409 with ownership message; non-member leave → 409; public join → SSR Hub home shows Leave Hub → leave returns `left:true` → Hub absent from `/api/v1/hubs` → revisit shows unavailable → repeat leave 409; rejoin after leave succeeded, then left again to restore dev data. |
+| SSR smoke (`localhost:3000`) | **PASSED** | Non-owner member Hub home contains “Leave Hub” and leaving explanation; owner Hub home omits “Leave Hub” and states the owner cannot leave. |
+| Browser interaction test | **NOT RUN** | Client-side confirmation/loading/redirect flow was verified through API and SSR HTML only; no browser automation was executed in this pass. |
