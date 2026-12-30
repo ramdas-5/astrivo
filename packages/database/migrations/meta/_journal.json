@@ -8,6 +8,13 @@
       "when": 1798451711183,
       "tag": "0000_sparkling_proemial_gods",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798642418801,
+      "tag": "0002_social_attachments",
+      "breakpoints": true
     }
   ]
 }

@@ -31,6 +31,7 @@ export const POST = defineProtectedRoute<{ roomId: string }>(async (request, { u
     roomId: params.roomId,
     clientNonce: input.clientNonce,
     body: input.body,
+    attachmentIds: input.attachmentIds,
   });
   return {
     message: result.message,

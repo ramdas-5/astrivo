@@ -34,3 +34,6 @@ export const rateLimited = (message = 'Too many attempts. Try again shortly.') =
 
 export const notConfigured = (message: string) =>
   new AppError('MEDIA_NOT_CONFIGURED', message, 503);
+
+export const payloadTooLarge = (message = 'That file is too large.') =>
+  new AppError('PAYLOAD_TOO_LARGE', message, 413);

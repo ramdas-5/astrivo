@@ -6,7 +6,7 @@ import {
   users,
   type Database,
 } from '@astrivo/database';
-import type { MessageDto } from '@astrivo/contracts';
+import type { AttachmentDto, MessageDto } from '@astrivo/contracts';
 import { hasPermission } from '@astrivo/permissions';
 import { conflict, forbidden, notFound, validation } from '../errors';
 import {
@@ -16,6 +16,12 @@ import {
 } from '../access';
 import { encodeCursor, decodeCursor } from '../cursor';
 import { recordAudit } from './audit';
+import { asExecutor } from '../db';
+import {
+  claimHubMessageAttachments,
+  loadAttachmentsForHubMessages,
+  normalizeAttachmentIds,
+} from './attachments';
 
 function assertSendAllowed(access: RoomAccess): void {
   if (access.room.kind !== 'text') throw conflict('This room does not accept text messages.');
@@ -35,7 +41,7 @@ interface MessageRowJoined {
   authorColor: string;
 }
 
-function toDto(row: MessageRowJoined): MessageDto {
+function toDto(row: MessageRowJoined, attachments: AttachmentDto[] = []): MessageDto {
   const deleted = Boolean(row.deletedAt);
   return {
     id: row.id,
@@ -48,6 +54,7 @@ function toDto(row: MessageRowJoined): MessageDto {
       color: row.authorColor,
     },
     body: deleted ? '' : row.body,
+    attachments: deleted ? [] : attachments,
     createdAt: row.createdAt.toISOString(),
     editedAt: row.editedAt?.toISOString() ?? null,
     deletedAt: row.deletedAt?.toISOString() ?? null,
@@ -77,7 +84,7 @@ function toIsoOrNull(value: Date | string | null): string | null {
   return value == null ? null : toIso(value);
 }
 
-function rawRowToDto(row: RawMessageJoinRow): MessageDto {
+function rawRowToDto(row: RawMessageJoinRow, attachments: AttachmentDto[] = []): MessageDto {
   const deleted = Boolean(row.deleted_at);
   return {
     id: row.id,
@@ -90,6 +97,7 @@ function rawRowToDto(row: RawMessageJoinRow): MessageDto {
       color: row.author_color,
     },
     body: deleted ? '' : row.body,
+    attachments: deleted ? [] : attachments,
     createdAt: toIso(row.created_at),
     editedAt: toIsoOrNull(row.edited_at),
     deletedAt: toIsoOrNull(row.deleted_at),
@@ -117,11 +125,12 @@ export async function loadMessageDtos(db: Database, ids: string[]): Promise<Mess
     .innerJoin(users, eq(users.id, messages.authorId))
     .where(inArray(messages.id, ids));
 
+  const attachmentMap = await loadAttachmentsForHubMessages(db, ids);
   const byId = new Map(rows.map((row) => [row.id, row]));
   return ids
     .map((id) => byId.get(id))
     .filter((row): row is MessageRowJoined => Boolean(row))
-    .map(toDto);
+    .map((row) => toDto(row, attachmentMap.get(row.id) ?? []));
 }
 
 export interface CreateMessageParams {
@@ -129,6 +138,7 @@ export interface CreateMessageParams {
   roomId: string;
   clientNonce: string;
   body: string;
+  attachmentIds?: string[];
 }
 
 export interface CreateMessageResult {
@@ -146,7 +156,10 @@ export async function createRoomMessage(
   assertSendAllowed(access);
 
   const body = params.body.replace(/\u0000/g, '').trim();
-  if (body.length === 0) throw validation('Write a message first.');
+  const attachmentIds = normalizeAttachmentIds(params.attachmentIds);
+  if (body.length === 0 && attachmentIds.length === 0) {
+    throw validation('Write a message or attach a file first.');
+  }
   if (body.length > 4000) throw validation('Messages are limited to 4000 characters.');
 
   if (access.room.slowModeSeconds > 0) {
@@ -173,98 +186,109 @@ export async function createRoomMessage(
     outbox_id: string | null;
   };
 
-  const result = await db.execute<CreateMessageRow>(sql`
-    WITH inserted AS (
-      INSERT INTO messages (room_id, author_id, client_nonce, body)
-      VALUES (
-        ${params.roomId}::uuid,
-        ${params.userId}::uuid,
-        ${params.clientNonce},
-        ${body}
+  const result = await db.transaction(async (tx) => {
+    const executor = asExecutor(tx);
+    const created = await tx.execute<CreateMessageRow>(sql`
+      WITH inserted AS (
+        INSERT INTO messages (room_id, author_id, client_nonce, body)
+        VALUES (
+          ${params.roomId}::uuid,
+          ${params.userId}::uuid,
+          ${params.clientNonce},
+          ${body}
+        )
+        ON CONFLICT (room_id, author_id, client_nonce) DO NOTHING
+        RETURNING id, seq, room_id, body, created_at, edited_at, deleted_at, author_id
+      ),
+      outbox AS (
+        INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, payload)
+        SELECT
+          'message',
+          id,
+          'message:created',
+          jsonb_build_object('messageId', id, 'roomId', ${params.roomId}::uuid)
+        FROM inserted
+        RETURNING id
+      ),
+      resolved AS (
+        -- Read the RETURNING payload directly: a base-table scan in the same
+        -- statement uses the pre-insert snapshot and cannot see the new row.
+        SELECT id, seq, room_id, body, created_at, edited_at, deleted_at, author_id, true AS created
+        FROM inserted
+        UNION ALL
+        SELECT m.id, m.seq, m.room_id, m.body, m.created_at, m.edited_at, m.deleted_at, m.author_id, false AS created
+        FROM messages m
+        WHERE m.room_id = ${params.roomId}::uuid
+          AND m.author_id = ${params.userId}::uuid
+          AND m.client_nonce = ${params.clientNonce}
+          AND NOT EXISTS (SELECT 1 FROM inserted)
+        LIMIT 1
       )
-      ON CONFLICT (room_id, author_id, client_nonce) DO NOTHING
-      RETURNING id, seq, room_id, body, created_at, edited_at, deleted_at, author_id
-    ),
-    outbox AS (
-      INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, payload)
       SELECT
-        'message',
-        id,
-        'message:created',
-        jsonb_build_object('messageId', id, 'roomId', ${params.roomId}::uuid)
-      FROM inserted
-      RETURNING id
-    ),
-    resolved AS (
-      -- Read the RETURNING payload directly: a base-table scan in the same
-      -- statement uses the pre-insert snapshot and cannot see the new row.
-      SELECT id, seq, room_id, body, created_at, edited_at, deleted_at, author_id, true AS created
-      FROM inserted
-      UNION ALL
-      SELECT m.id, m.seq, m.room_id, m.body, m.created_at, m.edited_at, m.deleted_at, m.author_id, false AS created
+        resolved.id,
+        resolved.seq,
+        resolved.room_id,
+        resolved.body,
+        resolved.created_at,
+        resolved.edited_at,
+        resolved.deleted_at,
+        resolved.author_id,
+        u.username AS author_username,
+        u.display_name AS author_display_name,
+        u.avatar_color AS author_color,
+        resolved.created,
+        (SELECT id FROM outbox) AS outbox_id
+      FROM resolved
+      JOIN users u ON u.id = resolved.author_id
+    `);
+
+    const insertedRow = created.rows[0];
+    if (insertedRow) {
+      if (attachmentIds.length > 0) {
+        await claimHubMessageAttachments(executor, params.userId, attachmentIds, insertedRow.id);
+      }
+      return {
+        row: insertedRow,
+        created: Boolean(insertedRow.created),
+        outboxId: insertedRow.outbox_id ?? null,
+      };
+    }
+
+    // A concurrently committed duplicate can be invisible to the statement
+    // snapshot above; re-read it in a fresh statement.
+    const existing = await tx.execute<RawMessageJoinRow>(sql`
+      SELECT
+        m.id,
+        m.seq,
+        m.room_id,
+        m.body,
+        m.created_at,
+        m.edited_at,
+        m.deleted_at,
+        m.author_id,
+        u.username AS author_username,
+        u.display_name AS author_display_name,
+        u.avatar_color AS author_color
       FROM messages m
+      JOIN users u ON u.id = m.author_id
       WHERE m.room_id = ${params.roomId}::uuid
         AND m.author_id = ${params.userId}::uuid
         AND m.client_nonce = ${params.clientNonce}
-        AND NOT EXISTS (SELECT 1 FROM inserted)
       LIMIT 1
-    )
-    SELECT
-      resolved.id,
-      resolved.seq,
-      resolved.room_id,
-      resolved.body,
-      resolved.created_at,
-      resolved.edited_at,
-      resolved.deleted_at,
-      resolved.author_id,
-      u.username AS author_username,
-      u.display_name AS author_display_name,
-      u.avatar_color AS author_color,
-      resolved.created,
-      (SELECT id FROM outbox) AS outbox_id
-    FROM resolved
-    JOIN users u ON u.id = resolved.author_id
-  `);
+    `);
+    const existingRow = existing.rows[0];
+    if (!existingRow) throw new Error('Idempotent insert failed to resolve');
+    if (attachmentIds.length > 0) {
+      await claimHubMessageAttachments(executor, params.userId, attachmentIds, existingRow.id);
+    }
+    return { row: existingRow, created: false, outboxId: null };
+  });
 
-  const row = result.rows[0];
-  if (row) {
-    return {
-      message: rawRowToDto(row),
-      created: Boolean(row.created),
-      outboxId: row.outbox_id ?? null,
-    };
-  }
-
-  // A concurrently committed duplicate can be invisible to the statement
-  // snapshot above; re-read it in a fresh statement.
-  const existing = await db.execute<RawMessageJoinRow>(sql`
-    SELECT
-      m.id,
-      m.seq,
-      m.room_id,
-      m.body,
-      m.created_at,
-      m.edited_at,
-      m.deleted_at,
-      m.author_id,
-      u.username AS author_username,
-      u.display_name AS author_display_name,
-      u.avatar_color AS author_color
-    FROM messages m
-    JOIN users u ON u.id = m.author_id
-    WHERE m.room_id = ${params.roomId}::uuid
-      AND m.author_id = ${params.userId}::uuid
-      AND m.client_nonce = ${params.clientNonce}
-    LIMIT 1
-  `);
-  const existingRow = existing.rows[0];
-  if (!existingRow) throw new Error('Idempotent insert failed to resolve');
-
+  const attachmentMap = await loadAttachmentsForHubMessages(db, [result.row.id]);
   return {
-    message: rawRowToDto(existingRow),
-    created: false,
-    outboxId: null,
+    message: rawRowToDto(result.row, attachmentMap.get(result.row.id) ?? []),
+    created: result.created,
+    outboxId: result.outboxId,
   };
 }
 
@@ -316,7 +340,13 @@ export async function listRoomMessages(
 
   const hasMore = rows.length > limit;
   const page = rows.slice(0, limit);
-  const pageMessages = page.map(toDto).reverse();
+  const attachmentMap = await loadAttachmentsForHubMessages(
+    db,
+    page.map((row) => row.id),
+  );
+  const pageMessages = page
+    .map((row) => toDto(row, attachmentMap.get(row.id) ?? []))
+    .reverse();
 
   const oldest = pageMessages[0];
   return {
@@ -400,7 +430,8 @@ export async function editRoomMessage(
 
   const edited = result.rows[0];
   if (!edited) throw new Error('Failed to load updated message');
-  return rawRowToDto(edited);
+  const attachmentMap = await loadAttachmentsForHubMessages(db, [edited.id]);
+  return rawRowToDto(edited, attachmentMap.get(edited.id) ?? []);
 }
 
 export async function deleteRoomMessage(
@@ -469,7 +500,7 @@ export async function deleteRoomMessage(
 
   const deleted = result.rows[0];
   if (!deleted) throw new Error('Failed to load deleted message');
-  return rawRowToDto(deleted);
+  return rawRowToDto(deleted, []);
 }
 
 export async function markRoomRead(

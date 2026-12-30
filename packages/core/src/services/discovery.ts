@@ -21,6 +21,7 @@ import {
 import { forbidden, notFound, validation } from '../errors';
 import { escapeLikePattern } from './hubs';
 import { recordAudit } from './audit';
+import { getFriendshipStates, getFriendshipState } from './friendships';
 
 export const DEFAULT_DISCOVERY_LIMIT = 24;
 
@@ -96,6 +97,7 @@ export async function searchUsers(
   db: Database,
   query: string,
   limit = DEFAULT_DISCOVERY_LIMIT,
+  viewerId?: string,
 ): Promise<UserSummaryDto[]> {
   const term = query.trim();
   if (!term) return [];
@@ -116,19 +118,33 @@ export async function searchUsers(
       and(
         eq(users.status, 'active'),
         isNull(users.deletedAt),
+        viewerId ? sql`${users.id} <> ${viewerId}::uuid` : undefined,
         or(ilike(users.username, pattern), ilike(users.displayName, pattern)),
       ),
     )
     .orderBy(asc(users.username))
     .limit(boundedLimit);
 
-  return rows.map((row) => ({
-    id: row.id,
-    username: row.username,
-    displayName: row.displayName,
-    color: row.avatarColor,
-    bio: row.bio ?? null,
-  }));
+  const states = viewerId
+    ? await getFriendshipStates(
+        db,
+        viewerId,
+        rows.map((row) => row.id),
+      )
+    : new Map();
+
+  return rows.map((row) => {
+    const state = states.get(row.id);
+    return {
+      id: row.id,
+      username: row.username,
+      displayName: row.displayName,
+      color: row.avatarColor,
+      bio: row.bio ?? null,
+      friendshipStatus: state?.status ?? 'none',
+      friendshipRequestId: state?.requestId ?? null,
+    };
+  });
 }
 
 export interface SearchDirectoryInput {
@@ -158,7 +174,7 @@ export async function searchDirectory(
       : searchHubs(db, viewerId, query, input.limit),
     scope === 'hubs' || !query
       ? Promise.resolve<UserSummaryDto[]>([])
-      : searchUsers(db, query, input.limit),
+      : searchUsers(db, query, input.limit, viewerId),
   ]);
 
   return { query, scope, hubs: hubResults, users: userResults };
@@ -168,6 +184,7 @@ export async function searchDirectory(
 export async function getPublicProfile(
   db: Database,
   username: string,
+  viewerId?: string,
 ): Promise<PublicProfileDto | null> {
   const normalized = username.trim().toLowerCase();
   if (!normalized) return null;
@@ -197,6 +214,8 @@ export async function getPublicProfile(
 
   if (!row) return null;
 
+  const state = viewerId ? await getFriendshipState(db, viewerId, row.id) : null;
+
   return {
     id: row.id,
     username: row.username,
@@ -207,6 +226,7 @@ export async function getPublicProfile(
     location: row.location ?? null,
     links: Array.isArray(row.links) ? row.links : [],
     joinedAt: row.createdAt.toISOString(),
+    ...(state ? { friendshipStatus: state.status, friendshipRequestId: state.requestId } : {}),
   };
 }
 

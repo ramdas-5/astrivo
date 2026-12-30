@@ -7,6 +7,7 @@ import { requireSession } from '@/lib/session';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { buttonClass } from '@/components/ui/button';
+import { FriendActionButton } from '@/components/friends/friend-action-button';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,8 +33,8 @@ export default async function PublicProfilePage({
   params: Promise<{ username: string }>;
 }) {
   const { username } = await params;
-  await requireSession(`/u/${encodeURIComponent(username)}`);
-  const profile = await getPublicProfile(getDb(), username);
+  const session = await requireSession(`/u/${encodeURIComponent(username)}`);
+  const profile = await getPublicProfile(getDb(), username, session.user.id);
   if (!profile) notFound();
 
   const joined = new Intl.DateTimeFormat('en', {
@@ -72,6 +73,15 @@ export default async function PublicProfilePage({
                 </span>
               </div>
             </div>
+            {profile.id !== session.user.id ? (
+              <div className="shrink-0">
+                <FriendActionButton
+                  user={profile}
+                  initialStatus={profile.friendshipStatus ?? 'none'}
+                  initialRequestId={profile.friendshipRequestId ?? null}
+                />
+              </div>
+            ) : null}
           </div>
 
           <section className="mt-6" aria-labelledby="profile-bio-heading">

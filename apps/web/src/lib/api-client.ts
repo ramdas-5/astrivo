@@ -29,11 +29,12 @@ interface ApiFailure {
 }
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData;
   const response = await fetch(`/api/v1${path}`, {
     ...init,
     credentials: 'include',
     headers: {
-      ...(init.body ? { 'content-type': 'application/json' } : {}),
+      ...(init.body && !isFormData ? { 'content-type': 'application/json' } : {}),
       ...(init.headers ?? {}),
     },
   });

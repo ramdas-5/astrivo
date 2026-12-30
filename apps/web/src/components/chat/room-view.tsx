@@ -5,12 +5,13 @@ import {
   ArrowDown,
   Check,
   Loader2,
+  Paperclip,
   Pencil,
   Send,
   Trash2,
   TriangleAlert,
 } from 'lucide-react';
-import type { MessageDto, RoomDto } from '@astrivo/contracts';
+import type { AttachmentDto, MessageDto, RoomDto } from '@astrivo/contracts';
 import { apiFetch, errorMessage } from '@/lib/api-client';
 import { cn, formatDay, formatTime, newNonce } from '@/lib/utils';
 import { useRealtime } from '@/components/realtime/realtime-provider';
@@ -19,6 +20,8 @@ import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
+import { DraftAttachments, MessageAttachments } from './message-attachments';
+import { useAttachmentDrafts } from './use-attachment-drafts';
 
 export interface RoomPermissions {
   read: boolean;
@@ -31,6 +34,7 @@ export interface RoomPermissions {
 interface PendingMessage {
   nonce: string;
   body: string;
+  attachments: AttachmentDto[];
   createdAt: string;
   error?: string;
 }
@@ -82,9 +86,18 @@ export function RoomView({
   const [showJump, setShowJump] = useState(false);
   const [draft, setDraft] = useState('');
   const [sendingHttp, setSendingHttp] = useState(false);
+  const {
+    attachments: draftAttachments,
+    uploading: uploadingAttachments,
+    error: attachmentError,
+    addFiles: addAttachmentFiles,
+    remove: removeAttachment,
+    clear: clearAttachments,
+  } = useAttachmentDrafts();
 
   const listRef = useRef<HTMLOListElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLLIElement>(null);
   const nearBottomRef = useRef(true);
   const typingSentRef = useRef(0);
@@ -266,7 +279,7 @@ export function RoomView({
     }, 3500);
   }
 
-  async function dispatchMessage(body: string, nonce: string) {
+  async function dispatchMessage(body: string, nonce: string, attachmentIds: string[]) {
     try {
       if (realtime.status === 'online') {
         const data = await realtime.send<{ message: MessageDto; duplicate: boolean }>(
@@ -275,13 +288,14 @@ export function RoomView({
             roomId: room.id,
             clientNonce: nonce,
             body,
+            attachmentIds,
           },
         );
         setMessages((current) => mergeMessages(current, [data.message]));
       } else {
         const data = await apiFetch<{ message: MessageDto }>(`/rooms/${room.id}/messages`, {
           method: 'POST',
-          body: JSON.stringify({ clientNonce: nonce, body }),
+          body: JSON.stringify({ clientNonce: nonce, body, attachmentIds }),
         });
         setMessages((current) => mergeMessages(current, [data.message]));
       }
@@ -298,16 +312,20 @@ export function RoomView({
 
   async function sendMessage() {
     const body = draft.trim();
-    if (!body || !canSend || sendingHttp) return;
+    const hasDraft = body.length > 0 || draftAttachments.length > 0;
+    if (!hasDraft || !canSend || sendingHttp || uploadingAttachments) return;
     const nonce = newNonce();
+    const pendingAttachments = draftAttachments;
+    const attachmentIds = pendingAttachments.map((attachment) => attachment.id);
     setDraft('');
+    clearAttachments();
     setPending((current) => [
       ...current,
-      { nonce, body, createdAt: new Date().toISOString() },
+      { nonce, body, attachments: pendingAttachments, createdAt: new Date().toISOString() },
     ]);
     scrollToBottom('auto');
     setSendingHttp(true);
-    await dispatchMessage(body, nonce);
+    await dispatchMessage(body, nonce, attachmentIds);
     setSendingHttp(false);
     if (typingStopRef.current) window.clearTimeout(typingStopRef.current);
     typingSentRef.current = 0;
@@ -321,7 +339,11 @@ export function RoomView({
         entry.nonce === item.nonce ? { ...entry, error: undefined } : entry,
       ),
     );
-    void dispatchMessage(item.body, item.nonce);
+    void dispatchMessage(
+      item.body,
+      item.nonce,
+      item.attachments.map((attachment) => attachment.id),
+    );
   }
 
   async function saveEdit() {
@@ -529,7 +551,14 @@ export function RoomView({
                         {message.deletedAt ? (
                           <span className="italic text-muted">This message was deleted.</span>
                         ) : (
-                          <MessageBody body={message.body} highlight={me.username} />
+                          <>
+                            {message.body ? (
+                              <MessageBody body={message.body} highlight={me.username} />
+                            ) : null}
+                            {message.attachments?.length ? (
+                              <MessageAttachments attachments={message.attachments} />
+                            ) : null}
+                          </>
                         )}
                         {message.editedAt && !message.deletedAt ? (
                           <span className="ml-2 text-caption text-muted">(edited)</span>
@@ -583,7 +612,10 @@ export function RoomView({
                     <span className="text-meta font-semibold">{me.displayName}</span>
                     <span className="text-caption text-muted">sending…</span>
                   </p>
-                  <p className="pretty-text whitespace-pre-wrap text-body text-ink-secondary">{item.body}</p>
+                  {item.body ? (
+                    <p className="pretty-text whitespace-pre-wrap text-body text-ink-secondary">{item.body}</p>
+                  ) : null}
+                  <MessageAttachments attachments={item.attachments} />
                   {item.error ? (
                     <div role="alert" className="mt-1 flex flex-wrap items-center gap-2 text-caption text-danger">
                       <TriangleAlert className="size-3.5" aria-hidden="true" />
@@ -636,6 +668,16 @@ export function RoomView({
       </div>
 
       <div className="border-t border-line/30 bg-surface p-3">
+        <DraftAttachments
+          attachments={draftAttachments}
+          onRemove={removeAttachment}
+          disabled={sendingHttp}
+        />
+        {attachmentError ? (
+          <p role="alert" className="mb-2 text-caption text-danger">
+            {attachmentError}
+          </p>
+        ) : null}
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -646,6 +688,34 @@ export function RoomView({
           <label htmlFor="composer" className="sr-only">
             Message #{room.name}
           </label>
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            className="sr-only"
+            aria-label="Attach files"
+            accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,text/plain,text/csv,application/zip,.txt,.csv,.zip,.pdf,.png,.jpg,.jpeg,.webp,.gif"
+            onChange={(event) => {
+              const files = event.target.files;
+              if (files && files.length > 0) void addAttachmentFiles(files);
+              event.target.value = '';
+            }}
+          />
+          <Button
+            type="button"
+            variant="secondary"
+            size="icon"
+            disabled={!canSend || sendingHttp || uploadingAttachments}
+            onClick={() => fileInputRef.current?.click()}
+            aria-label={uploadingAttachments ? 'Uploading attachment' : 'Attach a file or image'}
+            title="Attach a file or image"
+          >
+            {uploadingAttachments ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Paperclip className="size-4" aria-hidden="true" />
+            )}
+          </Button>
           <textarea
             id="composer"
             ref={textareaRef}
@@ -669,7 +739,12 @@ export function RoomView({
             <Button
               type="submit"
               size="icon"
-              disabled={!canSend || draft.trim().length === 0 || sendingHttp}
+              disabled={
+                !canSend ||
+                sendingHttp ||
+                uploadingAttachments ||
+                (draft.trim().length === 0 && draftAttachments.length === 0)
+              }
               aria-label="Send message"
             >
               <Send className="size-4" aria-hidden="true" />
@@ -678,7 +753,7 @@ export function RoomView({
           </div>
         </form>
         <p className="mt-1 text-caption text-muted">
-          Enter to send · Shift + Enter for a new line
+          Enter to send · Shift + Enter for a new line · Files up to 2 MB
         </p>
       </div>
 

@@ -3,6 +3,7 @@ import {
   bigint,
   bigserial,
   boolean,
+  customType,
   index,
   integer,
   jsonb,
@@ -14,6 +15,12 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() {
+    return 'bytea';
+  },
+});
 
 /* ── Enums ────────────────────────────────────────────────────────────────── */
 
@@ -30,6 +37,18 @@ export const permissionEffectEnum = pgEnum('permission_effect', ['allow', 'deny'
 export const overrideSubjectEnum = pgEnum('override_subject', ['role', 'user']);
 export const themeEnum = pgEnum('theme', ['dark', 'light', 'system']);
 export const densityEnum = pgEnum('message_density', ['comfortable', 'compact']);
+export const friendshipStatusEnum = pgEnum('friendship_status', [
+  'pending',
+  'accepted',
+  'declined',
+  'cancelled',
+]);
+export const conversationKindEnum = pgEnum('conversation_kind', ['dm']);
+export const notificationTypeEnum = pgEnum('notification_type', [
+  'friend_request',
+  'friend_accepted',
+  'system',
+]);
 
 const createdAt = () =>
   timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow();
@@ -342,6 +361,147 @@ export const messageReads = pgTable(
   (table) => [primaryKey({ columns: [table.userId, table.roomId] })],
 );
 
+/* ── Friends, presence, direct messages, attachments ──────────────────────── */
+
+export const friendships = pgTable(
+  'friendships',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    requesterId: uuid('requester_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    recipientId: uuid('recipient_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Canonical sorted pair key (least uuid : greatest uuid); one row per pair. */
+    pairKey: text('pair_key').notNull(),
+    status: friendshipStatusEnum('status').notNull().default('pending'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    respondedAt: timestamp('responded_at', { withTimezone: true, mode: 'date' }),
+  },
+  (table) => [
+    uniqueIndex('friendships_pair_uq').on(table.pairKey),
+    index('friendships_requester_status_idx').on(table.requesterId, table.status),
+    index('friendships_recipient_status_idx').on(table.recipientId, table.status),
+  ],
+);
+
+export const conversations = pgTable(
+  'conversations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    kind: conversationKindEnum('kind').notNull().default('dm'),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Canonical sorted participant pair for one direct conversation per pair. */
+    dmKey: text('dm_key').notNull(),
+    createdAt: createdAt(),
+    lastMessageAt: timestamp('last_message_at', { withTimezone: true, mode: 'date' }),
+  },
+  (table) => [
+    uniqueIndex('conversations_dm_key_uq').on(table.dmKey),
+    index('conversations_last_message_idx').on(table.lastMessageAt),
+  ],
+);
+
+export const conversationMembers = pgTable(
+  'conversation_members',
+  {
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    joinedAt: timestamp('joined_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+    lastReadSeq: bigint('last_read_seq', { mode: 'number' }).notNull().default(0),
+  },
+  (table) => [
+    primaryKey({ columns: [table.conversationId, table.userId] }),
+    index('conversation_members_user_idx').on(table.userId),
+  ],
+);
+
+export const conversationMessages = pgTable(
+  'conversation_messages',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    seq: bigserial('seq', { mode: 'number' }).notNull(),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    senderId: uuid('sender_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    clientNonce: text('client_nonce').notNull(),
+    body: text('body').notNull(),
+    createdAt: createdAt(),
+    editedAt: timestamp('edited_at', { withTimezone: true, mode: 'date' }),
+    deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'date' }),
+  },
+  (table) => [
+    uniqueIndex('conversation_messages_nonce_uq').on(
+      table.conversationId,
+      table.senderId,
+      table.clientNonce,
+    ),
+    index('conversation_messages_seq_idx').on(table.conversationId, table.seq.desc()),
+  ],
+);
+
+export const attachments = pgTable(
+  'attachments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    uploaderId: uuid('uploader_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    filename: text('filename').notNull(),
+    mimeType: text('mime_type').notNull(),
+    byteSize: integer('byte_size').notNull(),
+    sha256: text('sha256').notNull(),
+    data: bytea('data').notNull(),
+    messageId: uuid('message_id').references(() => messages.id, { onDelete: 'cascade' }),
+    conversationMessageId: uuid('conversation_message_id').references(() => conversationMessages.id, {
+      onDelete: 'cascade',
+    }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('attachments_message_idx').on(table.messageId),
+    index('attachments_conversation_message_idx').on(table.conversationMessageId),
+    index('attachments_uploader_created_idx').on(table.uploaderId, table.createdAt),
+  ],
+);
+
+export const userPresence = pgTable('user_presence', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  online: boolean('online').notNull().default(false),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true, mode: 'date' })
+    .notNull()
+    .defaultNow(),
+  updatedAt: updatedAt(),
+});
+
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    type: notificationTypeEnum('type').notNull(),
+    data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
+    seenAt: timestamp('seen_at', { withTimezone: true, mode: 'date' }),
+    createdAt: createdAt(),
+  },
+  (table) => [index('notifications_user_created_idx').on(table.userId, table.createdAt.desc())],
+);
+
 export const outboxEvents = pgTable(
   'outbox_events',
   {
@@ -411,6 +571,11 @@ export type HubRoleRow = typeof hubRoles.$inferSelect;
 export type RoomRow = typeof rooms.$inferSelect;
 export type MessageRow = typeof messages.$inferSelect;
 export type InviteRow = typeof invites.$inferSelect;
+export type FriendshipRow = typeof friendships.$inferSelect;
+export type ConversationRow = typeof conversations.$inferSelect;
+export type ConversationMessageRow = typeof conversationMessages.$inferSelect;
+export type NotificationRow = typeof notifications.$inferSelect;
+export type AttachmentRow = typeof attachments.$inferSelect;
 
 export const schemaTables = {
   users,
@@ -429,6 +594,13 @@ export const schemaTables = {
   hubBans,
   messages,
   messageReads,
+  friendships,
+  conversations,
+  conversationMembers,
+  conversationMessages,
+  attachments,
+  userPresence,
+  notifications,
   outboxEvents,
   voiceSessions,
   voiceParticipation,

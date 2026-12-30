@@ -184,6 +184,8 @@ async function main() {
       await seedMessages(forge[0].id, userIds);
     }
 
+    await seedSocial(userIds);
+
     console.log('\n[seed] Development fixtures ready.');
     console.log(`[seed] Sign in with any demo account and password: ${DEMO_PASSWORD}`);
     for (const demo of DEMO_USERS) console.log(`  - ${demo.email} (${demo.username})`);
@@ -431,6 +433,108 @@ async function seedMessages(hubId: string, userIds: Map<string, string>) {
       .onConflictDoNothing();
 
     console.log('[seed] Added sample messages to Code Forge #general');
+  } finally {
+    await pool.end();
+  }
+}
+
+/**
+ * Seeds an accepted friendship with a ready private conversation between Alex
+ * and Mira, plus a pending friend request from Devon to Alex and its
+ * notification. Re-running the seed leaves existing rows untouched.
+ */
+async function seedSocial(userIds: Map<string, string>) {
+  const pool = createPool();
+  const db = drizzle(pool, { schema });
+  try {
+    const alex = userIds.get('alex');
+    const mira = userIds.get('mira');
+    const devon = userIds.get('devon');
+    if (!alex || !mira || !devon) return;
+
+    const pairKey = alex < mira ? `${alex}:${mira}` : `${mira}:${alex}`;
+    const [existingFriendship] = await db
+      .select({ id: schema.friendships.id })
+      .from(schema.friendships)
+      .where(eq(schema.friendships.pairKey, pairKey))
+      .limit(1);
+    if (!existingFriendship) {
+      await db.insert(schema.friendships).values({
+        requesterId: alex,
+        recipientId: mira,
+        pairKey,
+        status: 'accepted',
+        respondedAt: new Date(),
+      });
+      console.log('[seed] Friends: alex-demo and mira-demo are friends');
+    }
+
+    const [existingConversation] = await db
+      .select({ id: schema.conversations.id })
+      .from(schema.conversations)
+      .where(eq(schema.conversations.dmKey, pairKey))
+      .limit(1);
+
+    if (!existingConversation) {
+      await db.transaction(async (tx) => {
+        const [conversation] = await tx
+          .insert(schema.conversations)
+          .values({ kind: 'dm', createdBy: alex, dmKey: pairKey, lastMessageAt: new Date() })
+          .returning({ id: schema.conversations.id });
+        if (!conversation) throw new Error('Failed to seed DM conversation');
+
+        await tx.insert(schema.conversationMembers).values([
+          { conversationId: conversation.id, userId: alex },
+          { conversationId: conversation.id, userId: mira },
+        ]);
+
+        await tx.insert(schema.conversationMessages).values([
+          {
+            conversationId: conversation.id,
+            senderId: alex,
+            clientNonce: '00000000-0000-4000-8000-000000000011',
+            body: 'Hey Mira! Friend chat works now — feel free to send a file or image too.',
+          },
+          {
+            conversationId: conversation.id,
+            senderId: mira,
+            clientNonce: '00000000-0000-4000-8000-000000000012',
+            body: 'Nice. I can see the online status next to your name in Friends.',
+          },
+        ]);
+      });
+      console.log('[seed] Added a private conversation between alex-demo and mira-demo');
+    }
+
+    const requestPair = devon < alex ? `${devon}:${alex}` : `${alex}:${devon}`;
+    const [existingRequest] = await db
+      .select({ id: schema.friendships.id })
+      .from(schema.friendships)
+      .where(eq(schema.friendships.pairKey, requestPair))
+      .limit(1);
+    if (!existingRequest) {
+      const [request] = await db
+        .insert(schema.friendships)
+        .values({
+          requesterId: devon,
+          recipientId: alex,
+          pairKey: requestPair,
+          status: 'pending',
+        })
+        .returning({ id: schema.friendships.id });
+      if (request) {
+        await db.insert(schema.notifications).values({
+          userId: alex,
+          type: 'friend_request',
+          data: {
+            friendshipId: request.id,
+            username: 'devon-demo',
+            displayName: 'Devon Park',
+          },
+        });
+        console.log('[seed] Friend request: devon-demo → alex-demo (pending)');
+      }
+    }
   } finally {
     await pool.end();
   }

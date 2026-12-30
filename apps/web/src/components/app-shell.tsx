@@ -2,10 +2,27 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
-import { Home, LogOut, Menu as MenuIcon, Plus, Search, X } from 'lucide-react';
-import type { HubSummaryDto, MeDto } from '@astrivo/contracts';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import {
+  Bell,
+  Home,
+  LogOut,
+  Menu as MenuIcon,
+  MessageCircle,
+  Plus,
+  Search,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import type {
+  ConversationMessageDto,
+  HubSummaryDto,
+  MeDto,
+  NotificationDto,
+  ShellCountsDto,
+} from '@astrivo/contracts';
 import { apiFetch } from '@/lib/api-client';
+import { SOCIAL_CHANGED_EVENT } from '@/lib/social-events';
 import { cn } from '@/lib/utils';
 import { BrandMark, Wordmark } from '@/components/brand';
 import { Avatar } from '@/components/ui/avatar';
@@ -22,8 +39,74 @@ export interface ShellProps {
 
 export function AppShell({ me, hubs, children }: ShellProps) {
   const pathname = usePathname();
+  const realtime = useRealtime();
+  const toast = useToast();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const activeHubId = pathname.match(/^\/h\/([^/]+)/)?.[1] ?? null;
+  const [counts, setCounts] = useState<ShellCountsDto>({
+    unseenNotifications: 0,
+    incomingFriendRequests: 0,
+    unreadConversations: 0,
+  });
+
+  const refreshCounts = useCallback(async () => {
+    try {
+      const data = await apiFetch<ShellCountsDto>('/me/counts');
+      setCounts(data);
+    } catch {
+      // Badges are best-effort; leave the last known values in place.
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => void refreshCounts(), 0);
+    return () => window.clearTimeout(timer);
+  }, [refreshCounts, realtime.status, realtime.epoch]);
+
+  useEffect(() => {
+    const onChanged = () => {
+      void refreshCounts();
+    };
+    window.addEventListener(SOCIAL_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(SOCIAL_CHANGED_EVENT, onChanged);
+  }, [refreshCounts]);
+
+  useEffect(() => {
+    if (realtime.status !== 'online') return;
+    const offNotification = realtime.subscribe('notification:created', (event) => {
+      const notification = event.payload as NotificationDto;
+      void refreshCounts();
+      if (notification?.type === 'friend_request') {
+        const displayName =
+          typeof notification.data?.displayName === 'string'
+            ? notification.data.displayName
+            : 'Someone';
+        toast.show(`${displayName} sent you a friend request.`);
+      } else if (notification?.type === 'friend_accepted') {
+        const displayName =
+          typeof notification.data?.displayName === 'string'
+            ? notification.data.displayName
+            : 'Someone';
+        toast.success(`${displayName} accepted your friend request.`);
+      }
+    });
+    const offFriends = realtime.subscribe('friends:updated', () => {
+      void refreshCounts();
+    });
+    const offMessage = realtime.subscribe('conversation:message:created', (event) => {
+      const message = event.payload as ConversationMessageDto;
+      if (!message?.author || message.author.id === me.id) return;
+      void refreshCounts();
+      // No toast for the conversation that is already open on screen.
+      if (pathname === `/messages/${message.conversationId}`) return;
+      toast.show(`New message from ${message.author.displayName}`);
+    });
+    return () => {
+      offNotification();
+      offFriends();
+      offMessage();
+    };
+  }, [realtime, refreshCounts, me.id, toast, pathname]);
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-canvas md:flex-row">
@@ -91,6 +174,27 @@ export function AppShell({ me, hubs, children }: ShellProps) {
             active={pathname === '/search' || pathname.startsWith('/search/')}
           />
           <RailIcon href="/home" label="Home" icon={<Home className="size-5" />} active={pathname === '/home'} />
+          <RailIcon
+            href="/friends"
+            label="Friends and friend requests"
+            icon={<UserPlus className="size-5" />}
+            active={pathname === '/friends'}
+            badgeCount={counts.incomingFriendRequests}
+          />
+          <RailIcon
+            href="/messages"
+            label="Direct messages"
+            icon={<MessageCircle className="size-5" />}
+            active={pathname === '/messages' || pathname.startsWith('/messages/')}
+            badgeCount={counts.unreadConversations}
+          />
+          <RailIcon
+            href="/notifications"
+            label="Notifications"
+            icon={<Bell className="size-5" />}
+            active={pathname === '/notifications'}
+            badgeCount={counts.unseenNotifications}
+          />
           <DropdownMenu
             label="Your account"
             side="right"
@@ -168,6 +272,32 @@ export function AppShell({ me, hubs, children }: ShellProps) {
               </Link>
 
               <hr className="my-3 border-line/30" />
+              <p className="px-2 text-caption uppercase tracking-wide text-muted">Connect</p>
+              <ul className="mt-2 flex flex-col gap-1 text-meta">
+                <MobileLink
+                  href="/friends"
+                  icon={<UserPlus className="size-4" />}
+                  label="Friends"
+                  close={() => setDrawerOpen(false)}
+                  badgeCount={counts.incomingFriendRequests}
+                />
+                <MobileLink
+                  href="/messages"
+                  icon={<MessageCircle className="size-4" />}
+                  label="Messages"
+                  close={() => setDrawerOpen(false)}
+                  badgeCount={counts.unreadConversations}
+                />
+                <MobileLink
+                  href="/notifications"
+                  icon={<Bell className="size-4" />}
+                  label="Notifications"
+                  close={() => setDrawerOpen(false)}
+                  badgeCount={counts.unseenNotifications}
+                />
+              </ul>
+
+              <hr className="my-3 border-line/30" />
               <p className="px-2 text-caption uppercase tracking-wide text-muted">Account</p>
               <ul className="mt-2 flex flex-col gap-1 text-meta">
                 <MobileLink href="/home" icon={<Home className="size-4" />} label="Home" close={() => setDrawerOpen(false)} />
@@ -198,16 +328,18 @@ function RailIcon({
   label,
   icon,
   active,
+  badgeCount = 0,
 }: {
   href: string;
   label: string;
   icon: ReactNode;
   active?: boolean;
+  badgeCount?: number;
 }) {
   return (
     <Link
       href={href}
-      aria-label={label}
+      aria-label={badgeCount > 0 ? `${label}, ${badgeCount} new` : label}
       aria-current={active ? 'page' : undefined}
       className={cn(
         'relative grid size-10 place-items-center rounded-sm transition-colors duration-200 hover:bg-surface hover:text-ink',
@@ -216,6 +348,14 @@ function RailIcon({
       title={label}
     >
       {icon}
+      {badgeCount > 0 ? (
+        <span
+          aria-hidden="true"
+          className="tabular absolute -right-0.5 -top-0.5 grid min-w-4 place-items-center rounded-pill bg-accent px-1 text-[10px] font-semibold leading-4 text-on-accent"
+        >
+          {badgeCount > 99 ? '99+' : badgeCount}
+        </span>
+      ) : null}
     </Link>
   );
 }
@@ -225,11 +365,13 @@ function MobileLink({
   icon,
   label,
   close,
+  badgeCount = 0,
 }: {
   href: string;
   icon: ReactNode;
   label: string;
   close: () => void;
+  badgeCount?: number;
 }) {
   return (
     <li>
@@ -239,7 +381,13 @@ function MobileLink({
         className="flex items-center gap-2 rounded-sm px-2 py-2 text-ink-secondary hover:bg-hover hover:text-ink"
       >
         {icon}
-        {label}
+        <span className="flex-1">{label}</span>
+        {badgeCount > 0 ? (
+          <span className="tabular min-w-5 rounded-pill bg-accent px-1.5 text-center text-caption font-semibold text-on-accent">
+            <span aria-hidden="true">{badgeCount > 99 ? '99+' : badgeCount}</span>
+            <span className="sr-only"> new</span>
+          </span>
+        ) : null}
       </Link>
     </li>
   );

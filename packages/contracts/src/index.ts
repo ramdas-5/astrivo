@@ -191,13 +191,82 @@ export const assignRolesSchema = z.object({
 
 export const clientNonceSchema = z.string().uuid();
 
-export const createMessageSchema = z.object({
-  clientNonce: clientNonceSchema,
-  body: messageBodySchema,
-});
+/** Attachment limits and the closed MIME whitelist enforced on upload. */
+export const ATTACHMENT_MAX_BYTES = 2 * 1024 * 1024; // 2 MB per file
+export const ATTACHMENT_MAX_PER_MESSAGE = 4;
+export const ALLOWED_ATTACHMENT_MIME_TYPES = [
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+  'application/pdf',
+  'text/plain',
+  'text/csv',
+  'application/zip',
+] as const;
+export type AllowedAttachmentMimeType = (typeof ALLOWED_ATTACHMENT_MIME_TYPES)[number];
+
+export function isAllowedAttachmentMime(mime: string): mime is AllowedAttachmentMimeType {
+  return (ALLOWED_ATTACHMENT_MIME_TYPES as readonly string[]).includes(mime);
+}
+
+const messageContentShape = {
+  body: z
+    .string()
+    .max(4000, 'Messages are limited to 4000 characters.')
+    .default(''),
+  attachmentIds: z.array(uuidSchema).max(ATTACHMENT_MAX_PER_MESSAGE).optional().default([]),
+};
+
+function requireMessageContent(
+  value: { body: string; attachmentIds: string[] },
+  ctx: z.RefinementCtx,
+): void {
+  if (value.body.trim().length === 0 && value.attachmentIds.length === 0) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['body'],
+      message: 'Write a message or attach a file first.',
+    });
+  }
+}
+
+export const createMessageSchema = z
+  .object({
+    clientNonce: clientNonceSchema,
+    ...messageContentShape,
+  })
+  .superRefine(requireMessageContent);
 
 export const editMessageSchema = z.object({
   body: messageBodySchema,
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Friends, direct messages, notifications, attachments
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export const sendFriendRequestSchema = z.object({
+  username: usernameSchema,
+});
+
+export const createConversationSchema = z.object({
+  userId: uuidSchema,
+});
+
+export const createConversationMessageSchema = z
+  .object({
+    clientNonce: clientNonceSchema,
+    ...messageContentShape,
+  })
+  .superRefine(requireMessageContent);
+
+export const markNotificationsReadSchema = z.object({
+  ids: z.array(uuidSchema).max(100).optional(),
+});
+
+export const markConversationReadSchema = z.object({
+  messageSeq: z.number().int().min(0),
 });
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -231,7 +300,8 @@ export const socketCommandSchema = z.discriminatedUnion('event', [
     payload: z.object({
       roomId: uuidSchema,
       clientNonce: clientNonceSchema,
-      body: messageBodySchema,
+      body: z.string().max(4000).default(''),
+      attachmentIds: z.array(uuidSchema).max(ATTACHMENT_MAX_PER_MESSAGE).optional().default([]),
     }),
   }),
   z.object({
@@ -250,6 +320,27 @@ export const socketCommandSchema = z.discriminatedUnion('event', [
     event: z.literal('read:update'),
     payload: z.object({ roomId: uuidSchema, messageSeq: z.number().int().min(0) }),
   }),
+  z.object({
+    event: z.literal('conversation:subscribe'),
+    payload: z.object({ conversationId: uuidSchema }),
+  }),
+  z.object({
+    event: z.literal('conversation:unsubscribe'),
+    payload: z.object({ conversationId: uuidSchema }),
+  }),
+  z.object({
+    event: z.literal('conversation:message:create'),
+    payload: z.object({
+      conversationId: uuidSchema,
+      clientNonce: clientNonceSchema,
+      body: z.string().max(4000).default(''),
+      attachmentIds: z.array(uuidSchema).max(ATTACHMENT_MAX_PER_MESSAGE).optional().default([]),
+    }),
+  }),
+  z.object({
+    event: z.literal('conversation:read:update'),
+    payload: z.object({ conversationId: uuidSchema, messageSeq: z.number().int().min(0) }),
+  }),
 ]);
 
 export type SocketCommand = z.infer<typeof socketCommandSchema>;
@@ -265,6 +356,13 @@ export const SERVER_EVENTS = [
   'permission:invalidated',
   'subscription:revoked',
   'realtime:warning',
+  'conversation:message:created',
+  'conversation:message:updated',
+  'conversation:message:deleted',
+  'conversation:read:updated',
+  'notification:created',
+  'presence:changed',
+  'friends:updated',
 ] as const;
 
 export type ServerEventName = (typeof SERVER_EVENTS)[number];
@@ -280,15 +378,109 @@ export interface AuthorDto {
   color: string;
 }
 
+export interface AttachmentDto {
+  id: string;
+  filename: string;
+  mimeType: string;
+  size: number;
+  kind: 'image' | 'file';
+  url: string;
+}
+
 export interface MessageDto {
   id: string;
   seq: number;
   roomId: string;
   author: AuthorDto;
   body: string;
+  attachments: AttachmentDto[];
   createdAt: string;
   editedAt: string | null;
   deletedAt: string | null;
+}
+
+export type FriendshipStatus = 'none' | 'friends' | 'incoming' | 'outgoing';
+
+export interface FriendDto {
+  id: string;
+  username: string;
+  displayName: string;
+  color: string;
+  online: boolean;
+  lastSeenAt: string | null;
+  friendsSince: string;
+  conversationId: string | null;
+}
+
+export interface FriendRequestDto {
+  id: string;
+  direction: 'incoming' | 'outgoing';
+  user: UserSummaryDto;
+  createdAt: string;
+}
+
+export interface FriendsOverviewDto {
+  friends: FriendDto[];
+  incoming: FriendRequestDto[];
+  outgoing: FriendRequestDto[];
+}
+
+export interface ConversationMemberDto extends AuthorDto {
+  online: boolean;
+  lastSeenAt: string | null;
+}
+
+export interface ConversationSummaryDto {
+  id: string;
+  kind: 'dm';
+  title: string;
+  members: ConversationMemberDto[];
+  otherUser: ConversationMemberDto | null;
+  lastMessageAt: string | null;
+  lastMessagePreview: string | null;
+  unreadCount: number;
+}
+
+export interface ConversationDetailDto {
+  id: string;
+  kind: 'dm';
+  createdBy: string;
+  createdAt: string;
+  members: ConversationMemberDto[];
+  otherUser: ConversationMemberDto | null;
+}
+
+export interface ConversationMessageDto {
+  id: string;
+  seq: number;
+  conversationId: string;
+  author: AuthorDto;
+  body: string;
+  attachments: AttachmentDto[];
+  createdAt: string;
+  editedAt: string | null;
+  deletedAt: string | null;
+}
+
+export type NotificationType = 'friend_request' | 'friend_accepted' | 'system';
+
+export interface NotificationDto {
+  id: string;
+  type: NotificationType;
+  data: Record<string, unknown>;
+  seenAt: string | null;
+  createdAt: string;
+}
+
+export interface NotificationsDto {
+  notifications: NotificationDto[];
+  unseenCount: number;
+}
+
+export interface ShellCountsDto {
+  unseenNotifications: number;
+  incomingFriendRequests: number;
+  unreadConversations: number;
 }
 
 export interface HubSummaryDto {
@@ -321,6 +513,9 @@ export interface UserSummaryDto {
   displayName: string;
   color: string;
   bio: string | null;
+  /** Present on viewer-scoped search results. */
+  friendshipStatus?: FriendshipStatus;
+  friendshipRequestId?: string | null;
 }
 
 export interface PublicProfileDto extends UserSummaryDto {
@@ -432,6 +627,7 @@ export const ERROR_CODES = [
   'NOT_FOUND',
   'CONFLICT',
   'RATE_LIMITED',
+  'PAYLOAD_TOO_LARGE',
   'MEDIA_NOT_CONFIGURED',
   'SERVICE_UNAVAILABLE',
   'INTERNAL',

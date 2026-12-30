@@ -5,17 +5,27 @@ import {
   socketCommandSchema,
 } from '@astrivo/contracts';
 import {
+  assertConversationAccess,
   createRoomMessage,
   deleteRoomMessage,
   editRoomMessage,
   encodeCursor,
   getRoomAccess,
   getSessionByToken,
+  listAcceptedFriendIds,
+  listConversationMemberIds,
+  loadConversationMessageDto,
   loadMessageDtos,
+  loadNotificationDto,
   logger,
+  markConversationRead,
   markOutboxPublished,
+  markPresenceOffline,
+  markPresenceOnline,
   markRoomRead,
   requireRoomPermission,
+  sendConversationMessage,
+  touchPresence,
   unpublishedOutbox,
   type AuthUser,
 } from '@astrivo/core';
@@ -27,8 +37,44 @@ interface SocketState {
   sessionId: string;
   token: string;
   rooms: Set<string>;
+  conversations: Set<string>;
   eventWindow: { count: number; resetAt: number };
   messageWindow: { count: number; resetAt: number };
+}
+
+/** In-process connection counts so multiple tabs only flip presence once. */
+const activeSockets = new Map<string, number>();
+let fanOutPolling = false;
+
+async function broadcastPresence(userId: string, online: boolean): Promise<void> {
+  const database = getDb();
+  const friendIds = await listAcceptedFriendIds(database, userId);
+  const payload = envelope('presence:changed', {
+    userId,
+    online,
+    lastSeenAt: new Date().toISOString(),
+  });
+  for (const friendId of friendIds) {
+    io.to(`user:${friendId}`).emit('presence:changed', payload);
+  }
+}
+
+async function registerConnection(userId: string): Promise<void> {
+  const count = activeSockets.get(userId) ?? 0;
+  activeSockets.set(userId, count + 1);
+  await markPresenceOnline(getDb(), userId);
+  if (count === 0) await broadcastPresence(userId, true);
+}
+
+async function unregisterConnection(userId: string): Promise<void> {
+  const next = Math.max(0, (activeSockets.get(userId) ?? 1) - 1);
+  if (next === 0) {
+    activeSockets.delete(userId);
+    await markPresenceOffline(getDb(), userId);
+    await broadcastPresence(userId, false);
+  } else {
+    activeSockets.set(userId, next);
+  }
 }
 
 function parseCookie(header: string | undefined, name: string): string | null {
@@ -91,6 +137,7 @@ io.use(async (socket, next) => {
       sessionId: session.sessionId,
       token,
       rooms: new Set(),
+      conversations: new Set(),
       eventWindow: { count: 0, resetAt: Date.now() + 10_000 },
       messageWindow: { count: 0, resetAt: Date.now() + 10_000 },
     };
@@ -124,6 +171,12 @@ type Ack = (response: {
 
 io.on('connection', (socket: Socket) => {
   const state = socket.data.state as SocketState;
+  void socket.join(`user:${state.user.id}`);
+  void registerConnection(state.user.id).catch((error: unknown) => {
+    logger.warn('realtime.presence_online_failed', {
+      error: error instanceof Error ? error.message.slice(0, 120) : 'unknown',
+    });
+  });
   socket.emit(
     'realtime:ready',
     envelope('realtime:ready', {
@@ -143,6 +196,7 @@ io.on('connection', (socket: Socket) => {
         socket.disconnect(true);
         return;
       }
+      await touchPresence(getDb(), state.user.id);
       for (const roomId of [...state.rooms]) {
         const access = await getRoomAccess(getDb(), roomId, state.user.id);
         try {
@@ -153,6 +207,18 @@ io.on('connection', (socket: Socket) => {
           socket.emit(
             'subscription:revoked',
             envelope('subscription:revoked', { roomId, reason: 'permission' }),
+          );
+        }
+      }
+      for (const conversationId of [...state.conversations]) {
+        try {
+          await assertConversationAccess(getDb(), conversationId, state.user.id);
+        } catch {
+          state.conversations.delete(conversationId);
+          socket.leave(`conversation:${conversationId}`);
+          socket.emit(
+            'subscription:revoked',
+            envelope('subscription:revoked', { conversationId, reason: 'permission' }),
           );
         }
       }
@@ -249,6 +315,7 @@ io.on('connection', (socket: Socket) => {
             roomId: command.payload.roomId,
             clientNonce: command.payload.clientNonce,
             body: command.payload.body,
+            attachmentIds: command.payload.attachmentIds,
           });
           io.to(`room:${command.payload.roomId}`).emit(
             'message:created',
@@ -316,6 +383,81 @@ io.on('connection', (socket: Socket) => {
           respond({ requestId, ok: true, data: { applied: true } });
           return;
         }
+        case 'conversation:subscribe': {
+          await assertConversationAccess(db, command.payload.conversationId, state.user.id);
+          state.conversations.add(command.payload.conversationId);
+          await socket.join(`conversation:${command.payload.conversationId}`);
+          respond({ requestId, ok: true, data: { conversationId: command.payload.conversationId } });
+          return;
+        }
+        case 'conversation:unsubscribe': {
+          state.conversations.delete(command.payload.conversationId);
+          await socket.leave(`conversation:${command.payload.conversationId}`);
+          respond({ requestId, ok: true, data: { conversationId: command.payload.conversationId } });
+          return;
+        }
+        case 'conversation:message:create': {
+          if (rateLimited(state, 'message')) {
+            respond({
+              requestId,
+              ok: false,
+              error: { code: 'RATE_LIMITED', message: 'You are sending messages too quickly.' },
+            });
+            return;
+          }
+          const result = await sendConversationMessage(db, {
+            conversationId: command.payload.conversationId,
+            senderId: state.user.id,
+            clientNonce: command.payload.clientNonce,
+            body: command.payload.body,
+            attachmentIds: command.payload.attachmentIds,
+          });
+          const eventName = 'conversation:message:created';
+          io.to([
+            `conversation:${command.payload.conversationId}`,
+            ...result.recipientIds.map((id) => `user:${id}`),
+          ]).emit(eventName, envelope(eventName, result.message));
+          if (result.outboxId) {
+            void markOutboxPublished(db, result.outboxId).catch((error: unknown) => {
+              logger.warn('realtime.outbox_mark_failed', {
+                error: error instanceof Error ? error.message.slice(0, 160) : 'unknown',
+              });
+            });
+          }
+          respond({
+            requestId,
+            ok: true,
+            data: {
+              message: result.message,
+              clientNonce: command.payload.clientNonce,
+              duplicate: !result.created,
+            },
+          });
+          return;
+        }
+        case 'conversation:read:update': {
+          await markConversationRead(
+            db,
+            command.payload.conversationId,
+            state.user.id,
+            command.payload.messageSeq,
+          );
+          const memberIds = await listConversationMemberIds(db, command.payload.conversationId);
+          const eventName = 'conversation:read:updated';
+          io.to([
+            `conversation:${command.payload.conversationId}`,
+            ...memberIds.map((id) => `user:${id}`),
+          ]).emit(
+            eventName,
+            envelope(eventName, {
+              conversationId: command.payload.conversationId,
+              userId: state.user.id,
+              messageSeq: command.payload.messageSeq,
+            }),
+          );
+          respond({ requestId, ok: true, data: { applied: true } });
+          return;
+        }
         default: {
           respond({
             requestId,
@@ -331,6 +473,11 @@ io.on('connection', (socket: Socket) => {
 
   socket.on('disconnect', () => {
     clearInterval(revalidation);
+    void unregisterConnection(state.user.id).catch((error: unknown) => {
+      logger.warn('realtime.presence_offline_failed', {
+        error: error instanceof Error ? error.message.slice(0, 120) : 'unknown',
+      });
+    });
     // Closing a socket does not end a voice session: only an explicit leave,
     // moderation removal, or media-service disconnect does that. This avoids
     // dropping calls when a browser tab navigates.
@@ -339,16 +486,18 @@ io.on('connection', (socket: Socket) => {
 
 /* ── Outbox fan-out: durable post-commit delivery ─────────────────────────── */
 
-let polling = false;
-
 async function fanOutOutbox(): Promise<void> {
-  if (polling) return;
-  polling = true;
+  if (fanOutPolling) return;
+  fanOutPolling = true;
   try {
     const rows = await unpublishedOutbox(getDb(), 50);
     for (const row of rows) {
       try {
-        if (row.eventType === 'message:created' || row.eventType === 'message:updated' || row.eventType === 'message:deleted') {
+        if (
+          row.eventType === 'message:created' ||
+          row.eventType === 'message:updated' ||
+          row.eventType === 'message:deleted'
+        ) {
           const payload = row.payload as { messageId?: string; roomId?: string };
           if (!payload.messageId || !payload.roomId) {
             await markOutboxPublished(getDb(), row.id);
@@ -364,6 +513,42 @@ async function fanOutOutbox(): Promise<void> {
                   : 'message:deleted';
             io.to(`room:${payload.roomId}`).emit(eventName, envelope(eventName, message));
           }
+        } else if (row.eventType === 'conversation:message:created') {
+          const payload = row.payload as { conversationId?: string; messageId?: string };
+          if (!payload.conversationId || !payload.messageId) {
+            await markOutboxPublished(getDb(), row.id);
+            continue;
+          }
+          const message = await loadConversationMessageDto(getDb(), payload.messageId);
+          if (message) {
+            const memberIds = await listConversationMemberIds(getDb(), payload.conversationId);
+            const eventName = 'conversation:message:created';
+            io.to([
+              `conversation:${payload.conversationId}`,
+              ...memberIds.map((id) => `user:${id}`),
+            ]).emit(eventName, envelope(eventName, message));
+          }
+        } else if (row.eventType === 'notification:created') {
+          const payload = row.payload as { notificationId?: string; userId?: string };
+          if (!payload.notificationId || !payload.userId) {
+            await markOutboxPublished(getDb(), row.id);
+            continue;
+          }
+          const notification = await loadNotificationDto(getDb(), payload.notificationId);
+          if (notification) {
+            io.to(`user:${payload.userId}`).emit(
+              'notification:created',
+              envelope('notification:created', notification),
+            );
+          }
+        } else if (row.eventType === 'friends:updated') {
+          const payload = row.payload as { friendshipId?: string; userIds?: string[] };
+          for (const userId of payload.userIds ?? []) {
+            io.to(`user:${userId}`).emit(
+              'friends:updated',
+              envelope('friends:updated', { friendshipId: payload.friendshipId ?? null }),
+            );
+          }
         }
         await markOutboxPublished(getDb(), row.id);
       } catch (error) {
@@ -378,7 +563,7 @@ async function fanOutOutbox(): Promise<void> {
       error: error instanceof Error ? error.message.slice(0, 160) : 'unknown',
     });
   } finally {
-    polling = false;
+    fanOutPolling = false;
   }
 }
 

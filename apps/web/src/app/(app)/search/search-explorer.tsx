@@ -17,6 +17,7 @@ import { Button, buttonClass } from '@/components/ui/button';
 import { EmptyState, InlineAlert } from '@/components/ui/empty-state';
 import { Spinner } from '@/components/ui/spinner';
 import { useToast } from '@/components/ui/toast';
+import { FriendActionButton } from '@/components/friends/friend-action-button';
 import { cn } from '@/lib/utils';
 
 const SEARCH_DEBOUNCE_MS = 250;
@@ -449,20 +450,35 @@ function PeopleSection({
         <ul className="mt-3 grid gap-3 sm:grid-cols-2">
           {users.map((user) => (
             <li key={user.id}>
-              <Link
-                href={`/u/${encodeURIComponent(user.username)}`}
-                className="flex h-full items-start gap-3 rounded-md border border-line/35 bg-surface p-4 transition-colors hover:bg-hover"
-              >
-                <Avatar name={user.displayName} color={user.color} size="md" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-meta font-semibold">{user.displayName}</span>
-                  <span className="block truncate text-caption text-muted">@{user.username}</span>
-                  <span className="mt-1 line-clamp-2 block text-caption text-muted">
-                    {user.bio || 'No bio yet.'}
+              <div className="flex h-full flex-col gap-3 rounded-md border border-line/35 bg-surface p-4 transition-colors hover:bg-hover">
+                <Link
+                  href={`/u/${encodeURIComponent(user.username)}`}
+                  className="flex items-start gap-3 rounded-sm focus-visible:outline-none"
+                >
+                  <Avatar name={user.displayName} color={user.color} size="md" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-meta font-semibold">{user.displayName}</span>
+                    <span className="block truncate text-caption text-muted">@{user.username}</span>
+                    <span className="mt-1 line-clamp-2 block text-caption text-muted">
+                      {user.bio || 'No bio yet.'}
+                    </span>
                   </span>
-                </span>
-                <ArrowRight className="mt-1 size-4 shrink-0 text-muted" aria-hidden="true" />
-              </Link>
+                  <ArrowRight className="mt-1 size-4 shrink-0 text-muted" aria-hidden="true" />
+                </Link>
+                {user.friendshipStatus && user.friendshipStatus !== 'none' ? (
+                  <div className="mt-auto flex items-center justify-end">
+                    <FriendActionButton
+                      user={user}
+                      initialStatus={user.friendshipStatus}
+                      initialRequestId={user.friendshipRequestId ?? null}
+                    />
+                  </div>
+                ) : (
+                  <div className="mt-auto flex items-center justify-end">
+                    <FriendActionButton user={user} initialStatus="none" />
+                  </div>
+                )}
+              </div>
             </li>
           ))}
         </ul>
